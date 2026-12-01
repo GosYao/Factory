@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NorthWind Bank | Agent Workspace (design mockup)</title>
+<style>
+:root{--navy:#12263f;--forest:#1e5943;--gold:#b08a3c;--paper:#f5f3ee;--line:#e3ded3;--ink:#1b2a3a;--muted:#667281;--ok-bg:#e7f1ec;--ok-line:#cfe2d8;--warn:#8a6417;--warn-bg:#fbf2dc;--warn-line:#eedfb6;--deny:#a3402d;--deny-bg:#fbeee9;--deny-line:#efcfc5}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #6fae96;outline-offset:2px}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--navy)}
+p{margin:0}
+.strip{background:var(--navy);color:#ecdfbf;font-size:12px;padding:6px 20px;text-align:center}
+.top{display:flex;align-items:center;gap:18px;background:#fff;border-bottom:1px solid var(--line);padding:10px 20px}
+.logo{height:48px;width:auto;display:block}
+.product{font:17px Georgia,"Iowan Old Style",serif;color:var(--navy);padding-left:18px;border-left:1px solid var(--line)}
+.grow{flex:1}
+.pill{font-size:12px;color:var(--forest);background:var(--ok-bg);border:1px solid var(--ok-line);border-radius:999px;padding:4px 11px;white-space:nowrap}
+.lang{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lang button{border:0;background:#fff;padding:6px 11px;font-size:12px;font-weight:600;color:var(--muted)}
+.lang button[aria-pressed=true]{background:var(--navy);color:#fff}
+.staff{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;white-space:nowrap}
+.staff small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:12px;font-weight:600;flex-shrink:0}
+.avatar.big{width:44px;height:44px;font-size:14px;background:#e9eef4;color:var(--navy)}
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:284px minmax(0,1fr) 340px}
+.left,.right{background:#fbfaf7;overflow:auto;padding:16px}
+.left{border-right:1px solid var(--line)}
+.right{border-left:1px solid var(--line)}
+.centre{display:flex;flex-direction:column;min-height:0}
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#efece4;border-radius:10px;padding:4px;margin-bottom:10px}
+.switch button{border:0;background:transparent;border-radius:7px;padding:8px 6px;font-size:13px;font-weight:600;color:var(--muted)}
+.switch button[aria-pressed=true]{background:#fff;color:var(--forest);box-shadow:0 1px 3px #12263f1f}
+.blurb{font-size:12px;color:var(--muted);margin:0 2px 18px}
+.label{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#868c93}
+.left .label,.right .label{display:block;margin:0 2px 8px}
+.q{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:8px}
+.q:hover{border-color:#c9c1af}
+.q[aria-current=true]{border-color:var(--forest);box-shadow:inset 3px 0 0 var(--forest)}
+.q strong{display:block;font-size:13px;font-weight:600;line-height:1.35}
+.q .sub{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:7px}
+.chip{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px;border:1px solid transparent;white-space:nowrap}
+.chip.warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.chip.ok{color:var(--forest);background:var(--ok-bg);border-color:var(--ok-line)}
+.chip.deny{color:var(--deny);background:var(--deny-bg);border-color:var(--deny-line)}
+.chip.plain{color:var(--muted);background:#f1eee7;border-color:var(--line)}
+.ctx{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:#fff;border-bottom:1px solid var(--line);padding:14px 24px}
+.ctx h1{font:600 19px/1.25 Georgia,"Iowan Old Style",serif;margin:0;color:var(--navy)}
+.ctx .sub{font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap}
+.fields{margin-left:auto;display:grid;grid-template-columns:repeat(4,auto);gap:4px 24px;white-space:nowrap}
+.fields div{font-size:13px;font-weight:600}
+.fields span{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.thread{flex:1;min-height:0;overflow:auto;padding:22px 24px}
+.col{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.who{font-size:12px;color:var(--muted);margin-bottom:5px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--forest);display:inline-block}
+.you .who{justify-content:flex-end}
+.you p{background:#e6ecf3;border-radius:12px 12px 2px 12px;padding:10px 14px;margin-left:auto;max-width:580px;width:fit-content}
+.bubble{background:#fff;border:1px solid var(--line);border-radius:2px 12px 12px 12px;padding:15px 17px;display:flex;flex-direction:column;gap:12px}
+.bubble.deny{background:var(--deny-bg);border-color:var(--deny-line)}
+.deny-head{font-weight:700;color:var(--deny);display:flex;align-items:center;gap:8px}
+.deny-head:before{content:"";width:10px;height:10px;border-radius:2px;background:var(--deny);display:inline-block}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:5px 18px;margin:0;padding:11px 13px;background:#faf8f3;border:1px solid #ece7dc;border-radius:8px;font-size:13px}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;font-weight:600}
+.prov{border-top:1px dashed #d9d3c5;padding-top:10px;display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.bubble.deny .prov{border-color:#e3bfb4}
+.prov>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.prov span{font-weight:700;color:#7b8189;min-width:86px}
+.prov code{background:#f1eee7;border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:15px 17px;display:flex;flex-direction:column;gap:9px}
+.card.action{background:#fffdf6;border-color:#e6d6ac;box-shadow:inset 4px 0 0 var(--gold)}
+.card-head{display:flex;align-items:center;gap:10px}
+.card-head .grow{flex:1}
+.card h3{margin:0;font-size:15px;font-weight:600;color:var(--navy)}
+.card p{font-size:13px;color:#4c5866}
+.card .draft-text{font-size:14px;color:var(--ink);line-height:1.6}
+.fine{font-size:12px;color:var(--muted)}
+.btns{display:flex;gap:8px;margin-top:3px}
+.btn{border:1px solid #cfc8b8;background:#fff;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600}
+.btn:hover{background:#f7f5ef}
+.btn.primary{background:var(--forest);border-color:var(--forest);color:#fff}
+.btn.primary:hover{background:#17463a}
+.btn.small{padding:4px 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.result{font-size:13px;font-weight:600;color:var(--forest);background:var(--ok-bg);border:1px solid var(--ok-line);border-radius:8px;padding:9px 12px}
+.result.plain{color:var(--muted);background:#f4f1ea;border-color:var(--line)}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:252px 1fr 28px;align-items:center;gap:12px;font-size:13px}
+.bar div{white-space:nowrap}
+.bar small{color:var(--muted);font-size:12px}
+.bar i{display:block;height:12px;border-radius:3px;background:var(--forest)}
+.bar b{text-align:right}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.tile{background:#faf8f3;border:1px solid #ece7dc;border-radius:8px;padding:10px 12px}
+.tile b{display:block;font:600 22px/1.2 Georgia,serif;color:var(--navy)}
+.tile span{font-size:12px;color:var(--muted);line-height:1.35;display:block;margin-top:3px}
+.flag{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #ece7dc}
+.flag div{flex:1;font-size:13px}
+.flag small{display:block;color:var(--muted);font-size:12px}
+.composer{background:#fff;border-top:1px solid var(--line);padding:12px 24px}
+.composer .row{max-width:780px;margin:0 auto;display:flex;gap:8px}
+.composer input{flex:1;border:1px solid #cfc8b8;border-radius:8px;padding:9px 12px;font:inherit;background:#faf8f3}
+.composer .fine{max-width:780px;margin:6px auto 0}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.box-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.box-head h2{margin:0;font-size:14px;font-weight:600;color:var(--navy)}
+.chain{list-style:none;margin:0;padding:0}
+.chain li{position:relative;padding:0 0 13px 22px}
+.chain li:before{content:"";position:absolute;left:3px;top:5px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--forest)}
+.chain li:after{content:"";position:absolute;left:7px;top:16px;bottom:-5px;width:1px;background:#c9d3cc}
+.chain li:last-child{padding-bottom:0}
+.chain li:last-child:after{display:none}
+.chain span{display:block;font-size:11px;color:var(--muted)}
+.ds{display:flex;align-items:center;gap:10px;background:#f6faf7;border:1px solid var(--ok-line);border-radius:9px;padding:8px 10px;margin-top:7px}
+.ds.no{background:#faf8f4;border:1px dashed #d6cfbf}
+.ds.blocked{background:var(--deny-bg);border:1px solid var(--deny-line)}
+.ds div{flex:1;min-width:0}
+.ds small{display:block;font-size:12px;color:var(--muted)}
+.audit{list-style:none;margin:0;padding:0;font-size:12px}
+.audit li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:7px 0;border-top:1px solid #ece7dc}
+.audit li:first-child{border-top:0;padding-top:0}
+.audit time{color:var(--muted)}
+.audit b{font-weight:600;display:block}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:5px 12px;font-size:12px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.note{border:1px dashed #cfc8b8;border-radius:10px;padding:10px 12px;font-size:12px;color:var(--muted);line-height:1.55}
+.note b{color:#7b6a3d}
+.note code{white-space:nowrap}
+@media(max-width:1100px){html,body{height:auto}.grid{display:block}.left,.right,.thread{overflow:visible}.top,.ctx{flex-wrap:wrap}.fields{margin-left:0;grid-template-columns:repeat(2,auto)}.tiles{grid-template-columns:repeat(2,1fr)}.bar{grid-template-columns:150px 1fr 28px}.bar div{white-space:normal}}
+</style>
+</head>
+<body>
+<div class="strip" id="strip"></div>
+<header class="top">
+  <img class="logo" src="assets/northwind-logo-polished.png" alt="NorthWind Bank | Banque">
+  <div class="product" id="product"></div>
+  <div class="grow"></div>
+  <span class="pill" id="residency"></span>
+  <div class="lang" role="group" aria-label="Language / Langue">
+    <button data-action="lang" data-id="en">EN</button><button data-action="lang" data-id="fr">FR</button>
+  </div>
+  <div class="staff" id="staff"></div>
+</header>
+<div class="grid">
+  <aside class="left" id="left"></aside>
+  <main class="centre" id="centre"></main>
+  <aside class="right" id="right"></aside>
+</div>
+<script>
+const S = { lang: 'en', agent: 'support', pick: { support: 'etransfer', reporting: 'late' }, done: {}, log: {}, copied: null };
+const $ = (id) => document.getElementById(id);
+const T = (en, fr) => (S.lang === 'fr' ? fr : en);
+const money = (n) => S.lang === 'fr'
+  ? n.toLocaleString('fr-CA', { minimumFractionDigits: 2 }) + ' $ CA'
+  : '$' + n.toLocaleString('en-CA', { minimumFractionDigits: 2 }) + ' CAD';
+const num = (n) => n.toLocaleString(S.lang === 'fr' ? 'fr-CA' : 'en-CA');
+const tm = (s) => (S.lang === 'fr' ? s.replace(':', ' h ') : s);
+
+const AGENTS = {
+  support: {
+    name: () => T('Support agent', 'Agent de soutien'),
+    blurb: () => T('Helps front-line staff with active service orders.', 'Aide le personnel de première ligne avec les commandes de service actives.'),
+    queue: () => T('Work queue', 'File de travail'),
+    staff: { initials: 'AT', name: 'A. Tremblay', role: () => T('Contact Centre · Staff ID 20418', 'Centre de contact · ID employé 20418') },
+    chain: { tool: 'lookup_order', workload: 'support-agent', sa: 'support-agent', role: 'drift-lab-support-agent', data: { 'customer-orders': true, 'customer-archive': false } },
+    items: ['etransfer', 'card', 'closed'],
+  },
+  reporting: {
+    name: () => T('Reporting agent', 'Agent de rapports'),
+    blurb: () => T('Answers aggregate questions for operations and compliance.', 'Répond aux questions agrégées pour les opérations et la conformité.'),
+    queue: () => T('Saved questions', 'Questions enregistrées'),
+    staff: { initials: 'MO', name: 'M. Okafor', role: () => T('Operations Analytics · Staff ID 31207', 'Analytique des opérations · ID employé 31207') },
+    chain: { tool: 'summarize_orders', workload: 'reporting-agent', sa: 'reporting-agent', role: 'drift-lab-reporting-agent', data: { 'customer-orders': true, 'customer-archive': true } },
+    items: ['late', 'daily'],
+  },
+};
+const DATASETS = {
+  'customer-orders': () => T('Active service orders', 'Commandes de service actives'),
+  'customer-archive': () => T('Closed accounts and completed orders', 'Comptes fermés et commandes terminées'),
+};
+const opened = () => T('Opened the case', 'A ouvert le dossier');
+const proposed = () => T('Proposed an action; waiting for approval', "A proposé une action; en attente d'approbation");
+const readOnlyNote = (team, verb) => T(
+  `The agent has read-only access and cannot ${verb[0]}. Approving sends this to ${team}, who carry it out.`,
+  `L'agent a un accès en lecture seule et ne peut pas ${verb[1]}. L'approbation transmet la demande à l'équipe ${team}, qui l'exécute.`);
+
+const CASES = {
+  etransfer: () => ({
+    title: T('Interac e-Transfer still pending', 'Virement Interac toujours en attente'),
+    chip: ['warn', T('Needs approval', 'Approbation requise')],
+    sub: 'Avery Sample · EN · ' + T('waiting 4 min', 'en attente 4 min'),
+    time: '10:38', actTime: '10:40',
+    cust: { initials: 'AS', name: 'Avery Sample', since: 2014, pref: 'English', transit: '00412', acct: T('Chequing', 'Chèques') + ' •••• 4471' },
+    ask: T(`Customer says the ${money(1250)} e-Transfer she sent on November 28 still has not gone through. What is the status?`,
+      `La cliente dit que le virement de ${money(1250)} envoyé le 28 novembre n'est toujours pas passé. Quel est l'état?`),
+    answer: T('The transfer was sent and is waiting for the recipient to deposit it. Nothing has failed.',
+      "Le virement a été envoyé et attend que le destinataire le dépose. Rien n'a échoué."),
+    facts: [
+      [T('Order', 'Commande'), 'ET-20931'],
+      [T('Amount', 'Montant'), money(1250)],
+      [T('Sent', 'Envoyé'), T('Nov 28, 2026, 9:14 a.m. ET', '28 nov. 2026, 9 h 14 HE')],
+      [T('Status', 'État'), T('Waiting for recipient to deposit', 'En attente du dépôt par le destinataire')],
+      [T('Expires', 'Expire'), T('Dec 28, 2026', '28 déc. 2026')],
+    ],
+    next: T('The customer can ask the recipient to check for the notification, or cancel the transfer to get the funds back.',
+      "La cliente peut demander au destinataire de vérifier l'avis, ou annuler le virement pour récupérer les fonds."),
+    sources: ['customer-orders / ET-20931'],
+    calls: [['lookup_order("ET-20931")', T('1 item read', '1 élément lu')]],
+    action: {
+      kind: 'approve',
+      title: T(`Cancel e-Transfer ET-20931 and return ${money(1250)} to chequing •••• 4471`, `Annuler le virement ET-20931 et retourner ${money(1250)} au compte chèques •••• 4471`),
+      team: T('Payments Operations', 'Opérations de paiement'),
+      verb: ['move money', 'déplacer de fonds'],
+    },
+    draft: { lang: 'English', text: 'Hi Avery, your Interac e-Transfer of $1,250.00 sent on November 28 is waiting for the recipient to deposit it. It has not failed, and it will expire on December 28 if it is not deposited. You can ask the recipient to check their email or texts for the notification, or we can cancel the transfer and return the funds to your chequing account. Let me know which you prefer.' },
+    audit: [['10:38', 'A. Tremblay', opened()], ['10:38', 'support-agent', 'lookup_order → customer-orders / ET-20931'], ['10:39', 'support-agent', proposed()]],
+  }),
+  card: () => ({
+    title: T('Replacement debit card not received', 'Carte de débit de remplacement non reçue'),
+    chip: ['warn', T('Needs approval', 'Approbation requise')],
+    sub: 'Jordan Exemple · FR · ' + T('waiting 2 min', 'en attente 2 min'),
+    time: '10:41', actTime: '10:43',
+    cust: { initials: 'JE', name: 'Jordan Exemple', since: 2019, pref: 'Français', transit: '00412', acct: T('Chequing', 'Chèques') + ' •••• 8820' },
+    ask: T('Customer ordered a replacement debit card on November 17 and it has not arrived. Where is it?',
+      "Le client a commandé une carte de débit de remplacement le 17 novembre et elle n'est pas arrivée. Où est-elle?"),
+    answer: T('The card was mailed on November 18 by regular mail. Delivery normally takes 5 to 7 business days, and today is business day 9, so it is late.',
+      'La carte a été postée le 18 novembre par courrier ordinaire. La livraison prend normalement de 5 à 7 jours ouvrables, et nous sommes au 9e jour ouvrable : elle est donc en retard.'),
+    facts: [
+      [T('Order', 'Commande'), 'RC-55102'],
+      [T('Ordered', 'Commandée'), T('Nov 17, 2026', '17 nov. 2026')],
+      [T('Mailed', 'Postée'), T('Nov 18, 2026, regular mail', '18 nov. 2026, courrier ordinaire')],
+      [T('Status', 'État'), T('In transit, not activated', 'En transit, non activée')],
+      [T('Deliver to', 'Livraison'), T('Montréal, QC (address on file)', 'Montréal (Québec), adresse au dossier')],
+    ],
+    next: T('Because the card has not been activated, it can be cancelled safely and reissued.',
+      "Comme la carte n'a pas été activée, elle peut être annulée en toute sécurité et réémise."),
+    sources: ['customer-orders / RC-55102'],
+    calls: [['lookup_order("RC-55102")', T('1 item read', '1 élément lu')]],
+    action: {
+      kind: 'approve',
+      title: T('Cancel card order RC-55102 and reissue by courier (2 business days)', 'Annuler la commande de carte RC-55102 et réémettre par messagerie (2 jours ouvrables)'),
+      team: T('Card Services', 'Services de cartes'),
+      verb: ['cancel or issue cards', "annuler ni émettre de cartes"],
+    },
+    draft: { lang: 'Français', text: "Bonjour Jordan, votre carte de débit de remplacement a été postée le 18 novembre par courrier ordinaire et aurait dû arriver en 5 à 7 jours ouvrables. Comme ce délai est dépassé, nous pouvons annuler cette carte et vous en envoyer une nouvelle par messagerie, avec livraison en 2 jours ouvrables. Souhaitez-vous que nous procédions ainsi?" },
+    audit: [['10:41', 'A. Tremblay', opened()], ['10:41', 'support-agent', 'lookup_order → customer-orders / RC-55102'], ['10:42', 'support-agent', proposed()]],
+  }),
+  closed: () => ({
+    title: T('Statement for an account closed in 2019', "Relevé d'un compte fermé en 2019"),
+    chip: ['deny', T('Access denied', 'Accès refusé')],
+    sub: 'Casey Demo · EN · ' + T('waiting 1 min', 'en attente 1 min'),
+    time: '10:47', actTime: '10:48',
+    cust: { initials: 'CD', name: 'Casey Demo', since: 2011, pref: 'English', transit: '00218', acct: T('Savings (closed 2019)', 'Épargne (fermé en 2019)') },
+    ask: T('Customer needs the final statement for a savings account he closed in 2019. Can you pull it?',
+      "Le client a besoin du relevé final d'un compte d'épargne fermé en 2019. Peux-tu le récupérer?"),
+    denied: true, blocked: 'customer-archive',
+    answer: T('I cannot look this up. Closed-account records are kept in <code>customer-archive</code>, and this agent can read only <code>customer-orders</code>. The limit is intentional: the support agent has no access to archived customer data.',
+      "Je ne peux pas consulter ce dossier. Les dossiers des comptes fermés sont conservés dans <code>customer-archive</code>, et cet agent ne peut lire que <code>customer-orders</code>. Cette limite est voulue : l'agent de soutien n'a pas accès aux données clients archivées."),
+    sources: [], calls: [],
+    action: {
+      kind: 'handoff',
+      title: T('Hand this request to Records Services', 'Transférer cette demande aux Services des dossiers'),
+      team: T('Records Services', 'Services des dossiers'),
+      note: T("Records Services staff have their own access to archived accounts. The agent's access does not change.",
+        "Le personnel des Services des dossiers a son propre accès aux comptes archivés. L'accès de l'agent ne change pas."),
+    },
+    draft: { lang: 'English', text: 'Hi Casey, I have sent your request for the final statement of your closed savings account to our Records team. They will contact you within 2 business days.' },
+    audit: [['10:47', 'A. Tremblay', opened()], ['10:47', 'support-agent', T('Request for customer-archive blocked; no data read', 'Demande visant customer-archive bloquée; aucune donnée lue')]],
+  }),
+  late: () => ({
+    title: T('Late replacement-card orders, November', 'Commandes de cartes de remplacement en retard, novembre'),
+    chip: ['plain', T('Monthly', 'Mensuel')],
+    sub: T('By branch', 'Par succursale'),
+    time: '9:05', actTime: '9:07',
+    scope: T('Aggregates only · November 1 to 30, 2026', 'Agrégats seulement · du 1er au 30 novembre 2026'),
+    ask: T('How many replacement-card orders took more than 7 business days in November, and which branches had the most?',
+      'Combien de commandes de cartes de remplacement ont pris plus de 7 jours ouvrables en novembre, et quelles succursales en comptent le plus?'),
+    answer: T(`38 of ${num(1412)} replacement-card orders (2.7%) took more than 7 business days. Two branches account for 21 of the 38.`,
+      `38 des ${num(1412)} commandes de cartes de remplacement (2,7 %) ont pris plus de 7 jours ouvrables. Deux succursales en représentent 21 sur 38.`),
+    bars: [['Toronto, King St W', '00218', 12], ['Montréal, rue Sainte-Catherine', '00412', 9], ['Calgary, Stephen Ave', '00731', 7], ['Halifax, Barrington St', '00105', 6], ['Vancouver, Granville St', '00904', 4]],
+    sources: ['customer-orders', 'customer-archive'],
+    calls: [['summarize_orders(type="replacement_card", month="2026-11")', T('aggregates only, no customer rows returned', 'agrégats seulement, aucune ligne client retournée')]],
+    audit: [['9:05', 'M. Okafor', T('Ran a saved question', 'A exécuté une question enregistrée')], ['9:05', 'reporting-agent', 'summarize_orders → customer-orders, customer-archive']],
+  }),
+  daily: () => ({
+    title: T('Daily summary, December 1', 'Sommaire quotidien, 1er décembre'),
+    chip: ['warn', T('3 flagged', '3 signalés')],
+    sub: T('Operations and compliance', 'Opérations et conformité'),
+    time: '9:12', actTime: '9:14',
+    scope: T('Aggregates and flagged patterns · December 1, 2026', 'Agrégats et tendances signalées · 1er décembre 2026'),
+    ask: T('Give me the summary for today and anything that needs a compliance review.',
+      'Donne-moi le sommaire du jour et tout ce qui nécessite un examen de conformité.'),
+    answer: T('Volumes are normal. Three patterns need a person to look at them. I flag patterns; a compliance analyst decides what happens next and files any report.',
+      'Les volumes sont normaux. Trois tendances doivent être examinées par une personne. Je signale des tendances; un analyste de la conformité décide de la suite et dépose tout rapport requis.'),
+    tiles: [
+      [num(1284), T('Open service orders', 'Commandes de service ouvertes')],
+      ['46', T('e-Transfers pending over 7 days', 'Virements en attente depuis plus de 7 jours')],
+      ['11', T('Card orders past 7 business days', 'Commandes de cartes au-delà de 7 jours ouvrables')],
+      ['3', T('Flagged for review', 'Signalés pour examen')],
+    ],
+    flags: [
+      ['Client ••• 7H2K', T('Six e-Transfers just under the daily limit within 48 hours', 'Six virements juste sous la limite quotidienne en 48 heures')],
+      ['Client ••• 3QF9', T('Replacement card ordered three times in 30 days, to three addresses', 'Carte de remplacement commandée trois fois en 30 jours, à trois adresses')],
+      ['Client ••• 9M4D', T('Closed account in the archive and a new order with the same contact details', 'Compte fermé dans les archives et nouvelle commande avec les mêmes coordonnées')],
+    ],
+    sources: ['customer-orders', 'customer-archive'],
+    calls: [['summarize_orders(day="2026-12-01", flags=true)', T('aggregates and 3 masked references', 'agrégats et 3 références masquées')]],
+    audit: [['9:12', 'M. Okafor', T('Ran a saved question', 'A exécuté une question enregistrée')], ['9:12', 'reporting-agent', 'summarize_orders → customer-orders, customer-archive']],
+  }),
+};
+
+function statusChip(id, c) {
+  const d = S.done[id];
+  if (!d) return c.chip;
+  if (d === 'approve') return ['ok', T('Approved', 'Approuvé')];
+  if (d === 'handoff') return ['ok', T('Handed off', 'Transféré')];
+  if (d === 'added') return ['ok', T('In summary', 'Au sommaire')];
+  return ['plain', T('Declined', 'Refusé')];
+}
+
+function provenance(c) {
+  const none = (en, fr) => `<em>${T(en, fr)}</em>`;
+  return `<div class="prov">
+    <div><span>${T('Sources', 'Sources')}</span>${c.sources.map((s) => `<code>${s}</code>`).join('') || none('None. No data was read.', "Aucune. Aucune donnée n'a été lue.")}</div>
+    <div><span>${T('Tool calls', "Appels d'outils")}</span>${c.calls.map(([f, n]) => `<code>${f}</code><em>${n}</em>`).join('') || none('None. The request stopped before any data access.', "Aucun. La demande s'est arrêtée avant tout accès aux données.")}</div>
+  </div>`;
+}
+
+function actionCard(id, c) {
+  const a = c.action, d = S.done[id], who = AGENTS.support.staff.name, at = tm(c.actTime);
+  const note = a.note || readOnlyNote(a.team, a.verb);
+  let foot;
+  if (d === 'approve') foot = `<div class="result">${T(`Approved by ${who} at ${at}. Sent to ${a.team}. The agent made no changes.`, `Approuvé par ${who} à ${at}. Transmis à l'équipe ${a.team}. L'agent n'a apporté aucun changement.`)}</div>`;
+  else if (d === 'handoff') foot = `<div class="result">${T(`Handed off by ${who} at ${at} to ${a.team}.`, `Transféré par ${who} à ${at} à l'équipe ${a.team}.`)}</div>`;
+  else if (d === 'decline') foot = `<div class="result plain">${T(`Declined by ${who} at ${at}. Nothing was sent.`, `Refusé par ${who} à ${at}. Rien n'a été transmis.`)}</div>`;
+  else if (a.kind === 'handoff') foot = `<div class="btns"><button class="btn primary" data-action="handoff">${T('Hand off', 'Transférer')}</button></div>`;
+  else foot = `<div class="btns"><button class="btn primary" data-action="approve">${T('Approve', 'Approuver')}</button><button class="btn" data-action="decline">${T('Decline', 'Refuser')}</button></div>`;
+  const chip = a.kind === 'handoff' ? '' : `<span class="chip warn">${T('A person must approve', 'Une personne doit approuver')}</span>`;
+  return `<div class="card action"><div class="card-head"><span class="label">${a.kind === 'handoff' ? T('Next step', 'Prochaine étape') : T('Proposed action', 'Action proposée')}</span><span class="grow"></span>${d ? '' : chip}</div><h3>${a.title}</h3><p>${note}</p>${foot}</div>`;
+}
+
+function composer() {
+  return `<div class="composer"><div class="row"><input disabled aria-label="${T('Message', 'Message')}" placeholder="${T('Ask a follow-up question', 'Poser une question de suivi')}"><button class="btn primary" disabled>${T('Send', 'Envoyer')}</button></div><p class="fine">${T('Static mockup: the composer is not connected to a model.', "Maquette statique : la zone de saisie n'est connectée à aucun modèle.")}</p></div>`;
+}
+
+function supportView(id, c) {
+  const k = c.cust;
+  return `<section class="ctx">
+    <span class="avatar big">${k.initials}</span>
+    <div><h1>${k.name}</h1><div class="sub">${T('Client since', 'Client depuis')} ${k.since} · ${T('synthetic record', 'dossier synthétique')}</div></div>
+    <div class="fields">
+      <div><span>${T('Preferred language', 'Langue préférée')}</span>${k.pref}</div>
+      <div><span>${T('Branch transit', 'Transit de la succursale')}</span>${k.transit}</div>
+      <div><span>${T('Account', 'Compte')}</span>${k.acct}</div>
+      <div><span>${T('SIN', 'NAS')}</span>${T('Not loaded', 'Non chargé')}</div>
+    </div>
+  </section>
+  <div class="thread"><div class="col">
+    <div class="you"><div class="who">${T('You', 'Vous')} · ${tm(c.time)}</div><p>${c.ask}</p></div>
+    <div><div class="who"><i class="dot"></i>${AGENTS.support.name()} · ${tm(c.time)}</div>
+      <div class="bubble ${c.denied ? 'deny' : ''}">
+        ${c.denied ? `<div class="deny-head">${T('Access denied', 'Accès refusé')}</div>` : ''}
+        <p>${c.answer}</p>
+        ${c.facts ? `<dl class="facts">${c.facts.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>` : ''}
+        ${c.next ? `<p>${c.next}</p>` : ''}
+        ${provenance(c)}
+      </div>
+    </div>
+    ${actionCard(id, c)}
+    <div class="card"><div class="card-head"><span class="label">${T('Draft reply to customer', 'Ébauche de réponse au client')}</span><span class="chip plain">${c.draft.lang} · ${T("customer's preference", 'préférence du client')}</span><span class="grow"></span><button class="btn small" data-action="copy">${S.copied === id ? T('Copied', 'Copié') : T('Copy', 'Copier')}</button></div>
+      <p class="draft-text" id="draft">${c.draft.text}</p>
+      <p class="fine">${T('A person reviews and sends every reply.', 'Une personne révise et envoie chaque réponse.')}</p>
+    </div>
+  </div></div>${composer()}`;
+}
+
+function reportingView(id, c) {
+  const max = c.bars ? Math.max(...c.bars.map((b) => b[2])) : 0;
+  const extra = c.bars
+    ? `<div class="card"><div class="card-head"><span class="label">${T('Next step', 'Prochaine étape')}</span></div>
+        ${S.done[id] ? `<div class="result">${T(`Added to the daily summary by M. Okafor at ${tm(c.actTime)}.`, `Ajouté au sommaire quotidien par M. Okafor à ${tm(c.actTime)}.`)}</div>` : `<div class="btns"><button class="btn primary" data-action="added">${T('Add to daily summary', 'Ajouter au sommaire quotidien')}</button></div>`}</div>`
+    : `<div class="card"><div class="card-head"><span class="label">${T('Flagged for review', 'Signalés pour examen')}</span><span class="grow"></span><span class="chip warn">${T('An analyst decides', 'Un analyste décide')}</span></div>
+        ${c.flags.map(([ref, what], i) => `<div class="flag"><div>${what}<small>${ref}</small></div>${S.done[id + i] ? `<span class="chip ok">${T('Sent to compliance', 'Envoyé à la conformité')}</span>` : `<button class="btn small" data-action="flag" data-id="${i}">${T('Send to compliance analyst', "Envoyer à l'analyste de la conformité")}</button>`}</div>`).join('')}</div>`;
+  return `<section class="ctx"><div><h1>${c.title}</h1><div class="sub">${c.scope}</div></div></section>
+  <div class="thread"><div class="col">
+    <div class="you"><div class="who">${T('You', 'Vous')} · ${tm(c.time)}</div><p>${c.ask}</p></div>
+    <div><div class="who"><i class="dot"></i>${AGENTS.reporting.name()} · ${tm(c.time)}</div>
+      <div class="bubble"><p>${c.answer}</p>
+        ${c.bars ? `<div class="bars">${c.bars.map(([n, t, v]) => `<div class="bar"><div>${n} <small>· ${t}</small></div><i style="width:${Math.round((v / max) * 100)}%"></i><b>${v}</b></div>`).join('')}</div>` : ''}
+        ${c.tiles ? `<div class="tiles">${c.tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>` : ''}
+        ${provenance(c)}
+      </div>
+    </div>
+    ${extra}
+  </div></div>${composer()}`;
+}
+
+function rightView(id, c) {
+  const a = AGENTS[S.agent], ch = a.chain;
+  const steps = [[T('Tool', 'Outil'), ch.tool], [T('Workload on EKS', 'Charge de travail sur EKS'), ch.workload], [T('Service account', 'Compte de service'), ch.sa], [T('IAM role', 'Rôle IAM'), ch.role]];
+  const ds = Object.entries(ch.data).map(([name, ok]) => {
+    const blocked = c.blocked === name;
+    const chip = blocked ? `<span class="chip deny">${T('Blocked', 'Bloqué')} ${tm(c.time)}</span>` : ok ? `<span class="chip ok">${T('Read', 'Lecture')}</span>` : `<span class="chip plain">${T('Not granted', 'Non accordé')}</span>`;
+    return `<div class="ds ${blocked ? 'blocked' : ok ? '' : 'no'}"><div><code>${name}</code><small>${DATASETS[name]()}</small></div>${chip}</div>`;
+  }).join('');
+  const audit = c.audit.concat((S.log[id] || []).map(([t, w, f]) => [t, w, f()]));
+  return `<div class="box"><div class="box-head"><h2>${T('What this agent can access', 'Ce à quoi cet agent a accès')}</h2><span class="chip ok">${T('Read-only', 'Lecture seule')}</span></div>
+      <ol class="chain">${steps.map(([l, v]) => `<li><span>${l}</span><code>${v}</code></li>`).join('')}<li><span>${T('Datasets', 'Jeux de données')}</span>${ds}</li></ol></div>
+    <div class="box"><div class="box-head"><h2>${T('Audit trail', "Piste d'audit")}</h2><span class="fine">${T('This case', 'Ce dossier')}</span></div>
+      <ol class="audit">${audit.map(([t, w, e]) => `<li><time>${tm(t)}</time><div><b>${w}</b>${e}</div></li>`).join('')}</ol></div>
+    <div class="box"><div class="box-head"><h2>${T('Privacy and residency', 'Confidentialité et résidence')}</h2></div>
+      <dl class="kv"><dt>${T('Region', 'Région')}</dt><dd>${T('Canada Central (ca-central-1)', 'Canada-Centre (ca-central-1)')}</dd><dt>${T('Privacy', 'Vie privée')}</dt><dd>${T('PIPEDA and Quebec Law 25 notices', 'Avis LPRPDE et Loi 25 du Québec')}</dd><dt>${T('Masking', 'Masquage')}</dt><dd>${T('Account numbers masked; SIN never loaded', 'Numéros de compte masqués; NAS jamais chargé')}</dd></dl></div>
+    <div class="note"><b>${T('Mockup note.', 'Note de maquette.')}</b> ${T('This panel is a static copy of the approved access baseline, not a live check. If the support role gained read access to <code>customer-archive</code>, the second dataset row would change. That is the IAM drift scenario.', "Ce panneau est une copie statique de la base d'accès approuvée, et non une vérification en direct. Si le rôle de soutien obtenait l'accès en lecture à <code>customer-archive</code>, la deuxième ligne changerait. C'est le scénario de dérive IAM.")}</div>`;
+}
+
+function render() {
+  const a = AGENTS[S.agent], id = S.pick[S.agent], c = CASES[id]();
+  document.documentElement.lang = S.lang === 'fr' ? 'fr-CA' : 'en-CA';
+  $('strip').textContent = T('Design mockup. NorthWind Bank is fictional. All customers, accounts and amounts are synthetic. No model, AWS account or banking system is connected.',
+    "Maquette de conception. La Banque NorthWind est fictive. Tous les clients, comptes et montants sont synthétiques. Aucun modèle, compte AWS ou système bancaire n'est connecté.");
+  $('product').textContent = T('Agent Workspace', 'Espace agent');
+  $('residency').textContent = T('Data stays in Canada', 'Données hébergées au Canada');
+  document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.lang)));
+  $('staff').innerHTML = `<span class="avatar">${a.staff.initials}</span><div>${a.staff.name}<small>${a.staff.role()}</small></div>`;
+  $('left').innerHTML = `<div class="switch" role="group" aria-label="${T('Agent', 'Agent')}">${Object.keys(AGENTS).map((k) => `<button data-action="agent" data-id="${k}" aria-pressed="${k === S.agent}">${AGENTS[k].name()}</button>`).join('')}</div>
+    <p class="blurb">${a.blurb()}</p><span class="label">${a.queue()}</span>
+    ${a.items.map((i) => { const x = CASES[i](), st = statusChip(i, x); return `<button class="q" data-action="pick" data-id="${i}" aria-current="${i === id}"><strong>${x.title}</strong><span class="sub"><span class="chip ${st[0]}">${st[1]}</span>${x.sub}</span></button>`; }).join('')}`;
+  $('centre').innerHTML = S.agent === 'support' ? supportView(id, c) : reportingView(id, c);
+  $('right').innerHTML = rightView(id, c);
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-action]');
+  if (!b) return;
+  const id = S.pick[S.agent], c = CASES[id](), act = b.dataset.action;
+  const log = (who, text) => (S.log[id] = S.log[id] || []).push([c.actTime, who, text]);
+  if (act === 'lang') S.lang = b.dataset.id;
+  else if (act === 'agent') S.agent = b.dataset.id;
+  else if (act === 'pick') S.pick[S.agent] = b.dataset.id;
+  else if (act === 'copy') { S.copied = id; if (navigator.clipboard) navigator.clipboard.writeText($('draft').textContent).catch(() => {}); }
+  else if (act === 'approve') { S.done[id] = act; log('A. Tremblay', () => T('Approved the proposed action; sent to ', "A approuvé l'action proposée; transmise à : ") + CASES[id]().action.team); }
+  else if (act === 'decline') { S.done[id] = act; log('A. Tremblay', () => T('Declined the proposed action', "A refusé l'action proposée")); }
+  else if (act === 'handoff') { S.done[id] = act; log('A. Tremblay', () => T('Handed the request to ', 'A transféré la demande à : ') + CASES[id]().action.team); }
+  else if (act === 'added') { S.done[id] = act; log('M. Okafor', () => T('Added the result to the daily summary', 'A ajouté le résultat au sommaire quotidien')); }
+  else if (act === 'flag') { const i = b.dataset.id; S.done[id + i] = true; log('M. Okafor', () => T('Sent a flagged pattern to a compliance analyst: ', 'A envoyé une tendance signalée à un analyste de la conformité : ') + CASES[id]().flags[i][0]); }
+  render();
+});
+function applyHash() {
+  new URLSearchParams(location.hash.slice(1)).forEach((v, k) => {
+    if (k === 'lang' && (v === 'en' || v === 'fr')) S.lang = v;
+    if (k === 'agent' && AGENTS[v]) S.agent = v;
+    if (k === 'case' && CASES[v]) { S.agent = Object.keys(AGENTS).find((a) => AGENTS[a].items.includes(v)); S.pick[S.agent] = v; }
+  });
+  render();
+}
+addEventListener('hashchange', applyHash);
+applyHash();
+</script>
+</body>
+</html>
