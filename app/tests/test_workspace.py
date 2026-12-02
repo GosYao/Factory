@@ -1,0 +1,167 @@
+"""Workspace API: sign-in, CSRF, authorization, and the approval flow."""
+import unittest
+
+from fastapi.testclient import TestClient
+
+from northwind.settings import Settings
+from northwind.synthetic import STAFF, seed_cases
+from northwind.workspace import auth
+from northwind.workspace.server import create_app
+from northwind.workspace.store import MemoryTable, Store
+
+H = {"X-NW-CSRF": "1"}
+PASSWORDS = {s["username"]: f"pw-{s['username']}-123" for s in STAFF}
+
+
+class FakeAgents:
+    def __init__(self):
+        self.calls = []
+
+    def respond(self, agent, payload):
+        self.calls.append((agent, payload))
+        cid = payload["case"]["id"]
+        if agent == "reporting":
+            return {"agent": "reporting", "answer": {"en": "ok", "fr": "ok"}, "sources": [], "tool_calls": [],
+                    "audit": [], "denied": None,
+                    "visuals": {"bars": [["Toronto", "00218", 12]], "totals": {"late": 38, "total": 1412},
+                                "flags": [["Client ••• 7H2K", {"en": "x", "fr": "x"}, "transfers_near_limit"]]}}
+        if cid == "closed":
+            action = {"kind": "handoff", "code": "handoff_records", "team_code": "records-services",
+                      "team": {"en": "Records Services", "fr": "Services des dossiers"},
+                      "title": {"en": "Hand off", "fr": "Transférer"}, "note": {"en": "n", "fr": "n"}}
+            denied = "customer-archive"
+        else:
+            action = {"kind": "approve", "code": "cancel_etransfer", "order_id": "ET-20931",
+                      "team_code": "payments-ops", "team": {"en": "Payments Operations", "fr": "Opérations de paiement"},
+                      "title": {"en": "Cancel", "fr": "Annuler"}, "verb": {"en": "move money", "fr": "déplacer"}}
+            denied = None
+        return {"agent": "support", "answer": {"en": "ok", "fr": "ok"}, "sources": [], "tool_calls": [],
+                "audit": [{"actor": "support-agent", "text": {"en": "lookup", "fr": "lookup"}}], "denied": denied,
+                "facts": [], "proposed_action": action, "draft_reply": {"language": "en", "text": "Hi"}}
+
+    def access(self, agent):
+        return {"agent": agent, "datasets": []}
+
+
+def make():
+    store = Store(MemoryTable())
+    for s in STAFF:
+        store.put_user({**s, "password_hash": auth.hash_password(PASSWORDS[s["username"]])})
+    for i, case in enumerate(seed_cases()):
+        meta = {k: v for k, v in case.items() if k != "question"}
+        meta.update(created_at="2026-12-01T15:00:00.000000Z", order=i)
+        store.put_case(meta)
+        store.add_turn(case["id"], 1, "user", "A. Tremblay", text=case["question"])
+    agents = FakeAgents()
+    app = create_app(Settings(cookie_secure=False), store, agents)
+    return TestClient(app), store, agents
+
+
+def login(client, user):
+    r = client.post("/api/login", json={"username": user, "password": PASSWORDS[user]}, headers=H)
+    assert r.status_code == 200, r.text
+    return r
+
+
+class WorkspaceTest(unittest.TestCase):
+    def test_requires_sign_in(self):
+        client, _, _ = make()
+        self.assertEqual(client.get("/api/me").status_code, 401)
+        self.assertEqual(client.get("/api/cases?agent=support").status_code, 401)
+
+    def test_csrf_header_required(self):
+        client, _, _ = make()
+        r = client.post("/api/login", json={"username": "atremblay", "password": PASSWORDS["atremblay"]})
+        self.assertEqual(r.status_code, 403)
+
+    def test_wrong_password_and_lockout(self):
+        client, store, _ = make()
+        for _ in range(auth.LOCK_AFTER):
+            r = client.post("/api/login", json={"username": "atremblay", "password": "nope"}, headers=H)
+            self.assertEqual(r.status_code, 401)
+        r = client.post("/api/login", json={"username": "atremblay", "password": PASSWORDS["atremblay"]}, headers=H)
+        self.assertEqual(r.status_code, 423)
+        self.assertNotIn(auth.COOKIE, r.cookies)
+
+    def test_session_cookie_flags_and_headers(self):
+        client, _, _ = make()
+        r = login(client, "atremblay")
+        cookie = r.headers["set-cookie"].lower()
+        self.assertIn("httponly", cookie)
+        self.assertIn("samesite=strict", cookie)
+        self.assertIn("frame-ancestors 'none'", r.headers["content-security-policy"])
+        self.assertEqual(client.get("/api/me").json()["username"], "atremblay")
+        client.post("/api/logout", headers=H)
+        self.assertEqual(client.get("/api/me").status_code, 401)
+
+    def test_support_staff_cannot_see_reporting(self):
+        client, _, _ = make()
+        login(client, "atremblay")
+        self.assertEqual(client.get("/api/cases?agent=reporting").status_code, 403)
+        self.assertEqual(client.get("/api/cases/daily").status_code, 404)
+        self.assertEqual(len(client.get("/api/cases?agent=support").json()), 3)
+
+    def test_approval_flow(self):
+        client, store, agents = make()
+        login(client, "atremblay")
+        d = client.get("/api/cases/etransfer").json()
+        self.assertTrue(d["needs_agent"])
+        d = client.post("/api/cases/etransfer/run", json={"lang": "en"}, headers=H).json()
+        self.assertFalse(d["needs_agent"])
+        self.assertEqual(d["status"], "needs_approval")
+        self.assertEqual(d["action"]["status"], "proposed")
+        # Running again does not call the agent a second time.
+        client.post("/api/cases/etransfer/run", json={"lang": "en"}, headers=H)
+        self.assertEqual(len(agents.calls), 1)
+        r = client.post("/api/cases/etransfer/decision", json={"decision": "handoff"}, headers=H)
+        self.assertEqual(r.status_code, 400)
+        d = client.post("/api/cases/etransfer/decision", json={"decision": "approve"}, headers=H).json()
+        self.assertEqual(d["action"]["status"], "approved")
+        self.assertEqual(d["action"]["decided_by"], "A. Tremblay")
+        self.assertEqual(d["status"], "approved")
+        r = client.post("/api/cases/etransfer/decision", json={"decision": "decline"}, headers=H)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(len(store.team_items("payments-ops")), 1)
+        texts = [a["text"]["en"] for a in d["audit"]]
+        self.assertIn("Approved the proposed action; sent to Payments Operations", texts)
+
+    def test_access_denied_case_and_handoff(self):
+        client, store, _ = make()
+        login(client, "atremblay")
+        d = client.post("/api/cases/closed/run", json={"lang": "en"}, headers=H).json()
+        self.assertEqual(d["status"], "access_denied")
+        d = client.post("/api/cases/closed/decision", json={"decision": "handoff"}, headers=H).json()
+        self.assertEqual(d["status"], "handed_off")
+        self.assertEqual(len(store.team_items("records-services")), 1)
+
+    def test_follow_up_message(self):
+        client, _, agents = make()
+        login(client, "atremblay")
+        client.post("/api/cases/card/run", json={"lang": "fr"}, headers=H)
+        self.assertIn("Le client", agents.calls[0][1]["history"][0]["text"])
+        d = client.post("/api/cases/card/messages", json={"text": "Any update?", "lang": "en"}, headers=H).json()
+        self.assertEqual(len(d["turns"]), 4)
+        self.assertEqual([h["role"] for h in agents.calls[1][1]["history"]], ["user", "agent", "user"])
+
+    def test_reporting_summary_and_referral(self):
+        client, store, _ = make()
+        login(client, "mokafor")
+        client.post("/api/cases/daily/run", json={"lang": "en"}, headers=H)
+        d = client.post("/api/cases/daily/referrals", json={"index": 0}, headers=H).json()
+        self.assertIn("0", d["referrals"])
+        self.assertEqual(client.post("/api/cases/daily/referrals", json={"index": 0}, headers=H).status_code, 409)
+        self.assertEqual(client.post("/api/cases/daily/referrals", json={"index": 5}, headers=H).status_code, 400)
+        d = client.post("/api/cases/daily/summary", json={}, headers=H).json()
+        self.assertEqual(d["status"], "in_summary")
+        self.assertEqual(len(store.team_items("compliance")), 1)
+
+    def test_ui_served(self):
+        client, _, _ = make()
+        r = client.get("/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("/static/app.js", r.text)
+        self.assertEqual(client.get("/static/app.js").status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

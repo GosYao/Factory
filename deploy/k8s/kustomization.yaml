@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The agent token Secret (northwind-agent-token) is created by scripts/deploy.sh
+# and is not stored in the repository.
+resources:
+  - base.yaml
+  - workspace.yaml
+  - agents.yaml
+  - networkpolicy.yaml
+  - ingress.yaml
+images:
+  - name: northwind-app
+    newName: 116933114817.dkr.ecr.ca-central-1.amazonaws.com/northwind/agent-workspace
+    digest: sha256:82f76f57850e6ca08655b43b89b5ad1108715146badf2df6f6655d3c4c63f477

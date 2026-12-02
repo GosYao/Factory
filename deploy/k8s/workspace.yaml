@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workspace
+  namespace: northwind
+  labels: {app.kubernetes.io/name: workspace, app.kubernetes.io/part-of: northwind}
+spec:
+  # Case locks and the login rate limiter are held in process memory.
+  # Scaling past one replica needs those moved to DynamoDB first.
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app.kubernetes.io/name: workspace}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: workspace, app.kubernetes.io/part-of: northwind, northwind/tier: workspace}
+    spec:
+      serviceAccountName: workspace
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: workspace
+          image: northwind-app
+          args: ["workspace"]
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: northwind-config}
+          env:
+            - name: NW_AGENT_TOKEN
+              valueFrom:
+                secretKeyRef: {name: northwind-agent-token, key: token}
+          resources:
+            requests: {cpu: 50m, memory: 160Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workspace
+  namespace: northwind
+  labels: {app.kubernetes.io/name: workspace, app.kubernetes.io/part-of: northwind}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: workspace}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
