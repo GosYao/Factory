@@ -33,7 +33,7 @@ class Settings:
     business_date: date = field(default_factory=_business_date)
     agent_kind: str = field(default_factory=lambda: os.environ.get("NW_AGENT_KIND", "support"))
     agent_token: str = field(default_factory=lambda: os.environ.get("NW_AGENT_TOKEN", ""))
-    workspace_url: str = field(default_factory=lambda: os.environ.get("NW_WORKSPACE_URL", "http://workspace:8080"))
+    workspace_url: str = field(default_factory=lambda: os.environ.get("NW_WORKSPACE_URL", "http://workspace:8081"))
     support_agent_url: str = field(default_factory=lambda: os.environ.get("NW_SUPPORT_AGENT_URL", "http://support-agent:8080"))
     reporting_agent_url: str = field(default_factory=lambda: os.environ.get("NW_REPORTING_AGENT_URL", "http://reporting-agent:8080"))
     cookie_secure: bool = field(default_factory=lambda: _flag("NW_COOKIE_SECURE", True))

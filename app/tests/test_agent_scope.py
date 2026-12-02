@@ -20,6 +20,13 @@ HISTORY = [{"role": "user", "text": "Show the active orders."}]
 ORDERS_ITEMS, ARCHIVE_ITEMS = build_dataset()
 
 
+def case_workspace(settings, store):
+    # Run the same exploit tests on the old public lookup for red-green proof.
+    factory = getattr(workspace_server, "create_case_app", None)
+    app = factory(settings, store) if factory else workspace_server.create_app(settings, store, None)
+    return TestClient(app)
+
+
 class RecordingDataset(MemoryDataset):
     def __init__(self, name, items):
         super().__init__(name, items)
@@ -42,7 +49,7 @@ class AgentScopeTest(unittest.TestCase):
         self.meta = {"id": "real-case", "agent": "support", "title": "Order status",
                      "customer": CUSTOMERS["avery"]}
         self.store.put_case(self.meta)
-        self.workspace = TestClient(workspace_server.create_app(self.settings, self.store, None))
+        self.workspace = case_workspace(self.settings, self.store)
         self.orders = RecordingDataset(ORDERS, ORDERS_ITEMS)
         self.archive = RecordingDataset(ARCHIVE, ARCHIVE_ITEMS)
 
@@ -54,7 +61,7 @@ class AgentScopeTest(unittest.TestCase):
         settings = Settings(agent_kind=kind, agent_token=TOKEN, cookie_secure=False,
                             business_date=date(2026, 12, 1))
         app = agent_server.create_app(settings, {ORDERS: self.orders, ARCHIVE: self.archive}, self.model, None)
-        workspace = httpx.Client(base_url="http://workspace:8080", timeout=10, follow_redirects=False, trust_env=False)
+        workspace = httpx.Client(base_url="http://workspace:8081", timeout=10, follow_redirects=False, trust_env=False)
         self.addCleanup(workspace.close)
         app.state.workspace = workspace
         return TestClient(app)
@@ -202,7 +209,7 @@ class AgentScopeTest(unittest.TestCase):
         table = mock.Mock()
         table.get_item.return_value = {"Item": {**self.meta, "pk": "CASE#real-case", "sk": "META"}}
         store = Store(DynamoTable(table))
-        workspace = TestClient(workspace_server.create_app(self.settings, store, None))
+        workspace = case_workspace(self.settings, store)
         response = workspace.request("GET", "/internal/v1/cases/support/real-case", headers=HEADERS)
         self.assertEqual(response.status_code, 200)
         table.get_item.assert_called_once_with(Key={"pk": "CASE#real-case", "sk": "META"}, ConsistentRead=True)
@@ -218,8 +225,7 @@ class AgentScopeTest(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
 
     def test_workspace_lookup_is_disabled_without_a_configured_token(self):
-        workspace = TestClient(workspace_server.create_app(Settings(agent_token="", cookie_secure=False),
-                                                           self.store, None))
+        workspace = case_workspace(Settings(agent_token="", cookie_secure=False), self.store)
         response = workspace.request("GET", "/internal/v1/cases/support/real-case",
                                      headers={"Authorization": "Bearer "})
         self.assertEqual(response.status_code, 401)
@@ -236,7 +242,7 @@ class AgentScopeTest(unittest.TestCase):
             return self.workspace.request("GET", str(request.url), headers=dict(request.headers))
 
         client_type = httpx.Client
-        with mock.patch.dict("os.environ", {"NW_WORKSPACE_URL": "http://workspace:8080"}):
+        with mock.patch.dict("os.environ", {"NW_WORKSPACE_URL": "http://workspace:8081"}):
             settings = Settings(agent_kind="support", agent_token=TOKEN, business_date=date(2026, 12, 1))
         with mock.patch.object(agent_server, "Settings", return_value=settings), \
                 mock.patch("boto3.resource"), mock.patch("boto3.client", return_value=model), \
@@ -256,8 +262,30 @@ class AgentScopeTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("customer-orders / ET-20931", response.json()["sources"])
         self.assertEqual(len(requests), 1)
-        self.assertEqual(str(requests[0].url), "http://workspace:8080/internal/v1/cases/support/real-case")
+        self.assertEqual(str(requests[0].url), "http://workspace:8081/internal/v1/cases/support/real-case")
         self.assertEqual(requests[0].headers["authorization"], HEADERS["Authorization"])
+
+    def test_workspace_production_builders_keep_the_listeners_separate(self):
+        with mock.patch.object(workspace_server, "Settings", return_value=self.settings), \
+                mock.patch.object(workspace_server, "_dynamo_store", return_value=self.store), \
+                mock.patch.object(workspace_server, "AgentClient") as agents:
+            public = TestClient(workspace_server.build())
+            agents.assert_called_once_with(self.settings)
+            agents.reset_mock()
+            internal = TestClient(workspace_server.build_cases())
+            agents.assert_not_called()
+        url = "/internal/v1/cases/support/real-case"
+        self.assertEqual(public.get(url, headers=HEADERS).status_code, 404)
+        self.assertEqual(internal.get(url, headers=HEADERS).status_code, 200)
+        for path in ("/", "/api/me", "/api/config", "/api/cases/real-case", "/static/app.js"):
+            with self.subTest(path=path):
+                self.assertEqual(internal.get(path, headers=HEADERS).status_code, 404)
+        for client in (public, internal):
+            self.assertEqual(client.get("/healthz").status_code, 200)
+            self.assertEqual(client.get("/readyz").status_code, 200)
+        with mock.patch.object(self.store, "ping", side_effect=RuntimeError("unavailable")), \
+                self.assertLogs("northwind.workspace", level="ERROR"):
+            self.assertEqual(internal.get("/readyz").status_code, 503)
 
 
 if __name__ == "__main__":

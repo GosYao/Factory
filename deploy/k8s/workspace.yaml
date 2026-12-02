@@ -58,6 +58,37 @@ spec:
             periodSeconds: 20
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+        # No staff routes on this listener, and no case lookup on public HTTP.
+        - name: workspace-cases
+          image: northwind-app
+          args: ["workspace-cases", "--port", "8081"]
+          ports:
+            - {name: cases, containerPort: 8081}
+          envFrom:
+            - configMapRef: {name: northwind-config}
+          env:
+            - name: NW_AGENT_TOKEN
+              valueFrom:
+                secretKeyRef: {name: northwind-agent-token, key: token}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /readyz, port: cases}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: cases}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: tmp
           emptyDir: {sizeLimit: 64Mi}
@@ -73,3 +104,4 @@ spec:
   selector: {app.kubernetes.io/name: workspace}
   ports:
     - {name: http, port: 8080, targetPort: http}
+    - {name: cases, port: 8081, targetPort: cases}

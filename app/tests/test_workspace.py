@@ -1,5 +1,6 @@
 """Workspace API: sign-in, CSRF, authorization, and the approval flow."""
 import unittest
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
@@ -66,6 +67,21 @@ def login(client, user):
 
 
 class WorkspaceTest(unittest.TestCase):
+    def test_public_listener_never_exposes_agent_case_context(self):
+        token = "public-listener-regression-token"
+        client, store, _ = make(agent_token=token)
+        with mock.patch.object(store, "case_meta", wraps=store.case_meta) as lookup:
+            for headers in ({"Authorization": f"Bearer {token}"},
+                            {}, {"Authorization": "Bearer wrong"},
+                            {"Authorization": f"Bearer {token}", "Host": "workspace:8081",
+                             "X-Forwarded-Host": "workspace:8081", "X-Forwarded-Port": "8081",
+                             "X-Forwarded-For": "127.0.0.1"}):
+                with self.subTest(headers=tuple(headers)):
+                    response = client.get("/internal/v1/cases/support/card", headers=headers)
+                    self.assertNotIn("customer", response.json())
+                    self.assertEqual(response.status_code, 404)
+            lookup.assert_not_called()
+
     def test_requires_sign_in(self):
         client, _, _ = make()
         self.assertEqual(client.get("/api/me").status_code, 401)

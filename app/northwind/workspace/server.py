@@ -81,6 +81,43 @@ def _public_user(u: dict) -> dict:
     return {k: u.get(k) for k in ("username", "display_name", "initials", "staff_id", "title", "agents", "demo")}
 
 
+def create_case_app(settings: Settings, store: Store) -> FastAPI:
+    """Case lookup only, served on a separate cluster-internal listener."""
+    app = FastAPI(title="northwind-workspace-cases", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.get("/internal/v1/cases/{agent}/{case_id}")
+    def agent_case(agent: str, case_id: str, authorization: str = Header(default="")) -> dict:
+        expected = f"Bearer {settings.agent_token}"
+        if not settings.agent_token or not hmac.compare_digest(authorization.encode(), expected.encode()):
+            raise HTTPException(status_code=401, detail="unauthorized")
+        meta = store.case_meta(case_id)
+        if agent not in AGENTS or not meta or meta.get("agent") != agent:
+            raise HTTPException(status_code=404, detail="case not found")
+        return {k: meta.get(k) for k in ("id", "title", "scope", "customer")}
+
+    @app.get("/healthz")
+    def healthz() -> dict:
+        return {"ok": True}
+
+    @app.get("/readyz")
+    def readyz() -> dict:
+        try:
+            store.ping()
+        except Exception:  # noqa: BLE001
+            log.exception("store not reachable")
+            raise HTTPException(status_code=503, detail="store unavailable") from None
+        return {"ok": True}
+
+    return app
+
+
 def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
     app = FastAPI(title="northwind-workspace", docs_url=None, redoc_url=None, openapi_url=None)
     limiter = auth.RateLimiter()
@@ -134,16 +171,6 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
         if not case or case["meta"]["agent"] not in (user.get("agents") or []):
             raise HTTPException(status_code=404, detail="case not found")
         return case
-
-    @app.get("/internal/v1/cases/{agent}/{case_id}")
-    def agent_case(agent: str, case_id: str, authorization: str = Header(default="")) -> dict:
-        expected = f"Bearer {settings.agent_token}"
-        if not settings.agent_token or not hmac.compare_digest(authorization.encode(), expected.encode()):
-            raise HTTPException(status_code=401, detail="unauthorized")
-        meta = store.case_meta(case_id)
-        if agent not in AGENTS or not meta or meta.get("agent") != agent:
-            raise HTTPException(status_code=404, detail="case not found")
-        return {k: meta.get(k) for k in ("id", "title", "scope", "customer")}
 
     # health ----------------------------------------------------------------
     @app.get("/healthz")
@@ -444,6 +471,11 @@ def _dynamo_store(settings: Settings) -> Store:
 def build() -> FastAPI:
     settings = Settings()
     return create_app(settings, _dynamo_store(settings), AgentClient(settings))
+
+
+def build_cases() -> FastAPI:
+    settings = Settings()
+    return create_case_app(settings, _dynamo_store(settings))
 
 
 def reset_job() -> None:

@@ -13,7 +13,8 @@ browser ──HTTPS──▶ AWS WAF ─▶ ALB factory.toastlabs.io (internet-f
 ```
 
 All three pods run from one image (`python -m northwind workspace|agent`) in
-the `northwind` namespace of the `drift-lab` EKS cluster.
+the `northwind` namespace of the `drift-lab` EKS cluster. The workspace pod also
+runs a `workspace-cases --port 8081` container for internal case lookup.
 
 ## Identity and least privilege
 
@@ -38,13 +39,18 @@ The workspace calls the agents with a shared bearer token from the
 and is not in the repository.
 
 Before running tools or calling Bedrock, each agent resolves the request's case
-ID at `GET /internal/v1/cases/{agent}/{case_id}` on the fixed workspace service
-(`NW_WORKSPACE_URL`, default `http://workspace:8080`), using the same bearer
+ID at `GET /internal/v1/cases/{agent}/{case_id}` on the internal workspace listener
+(`NW_WORKSPACE_URL`, default `http://workspace:8081`), using the same bearer
 token. The workspace reads only current case metadata with a strongly
 consistent DynamoDB read and checks the case's agent. Caller-supplied customer,
 title and scope are ignored. Missing cases, missing customer scope and lookup
 failures stop the run; neither scope nor lookup responses are cached. The agents
 still have no IAM access to the workspace table.
+
+The public workspace application has no case lookup route, even for a caller
+with the agent token. The internal application serves no staff API or UI.
+The ALB targets only the Service's `http` port (8080); the `cases` port (8081)
+is ClusterIP-only, and NetworkPolicy admits only agent pods to that port.
 
 ## Agent runtime
 
@@ -85,7 +91,7 @@ the ALB terminates TLS 1.2/1.3 with an ACM certificate and redirects HTTP.
   allow: DNS to CoreDNS, the Pod Identity agent (`169.254.170.23:80`), HTTPS
   to public addresses (DynamoDB gateway endpoint, Bedrock and STS through NAT),
   ALB subnets to the workspace on 8080, the workspace to the agents on 8080,
-  and the agents back to the workspace on 8080 for case lookup.
+  and the agents back to the workspace on 8081 for case lookup.
   Private ranges are excluded from the HTTPS rule.
 - Pods run as non-root with a read-only root filesystem, no capabilities, no
   service account token, and the namespace enforces the `restricted` Pod
