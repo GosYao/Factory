@@ -28,12 +28,12 @@ jobs:
       AWS_REGION: ca-central-1
       SECURITY_BUCKET: ${{ vars.SECURITY_BUCKET }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup
         with:
           droid: "true"
       - run: .venv/bin/python -m security.droid --probe
-      - uses: aws-actions/configure-aws-credentials@v5
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
           role-to-assume: ${{ vars.SECURITY_READ_ROLE_ARN }}
           aws-region: ca-central-1
@@ -61,7 +61,7 @@ jobs:
       - if: always()
         run: cat .security/queue/report.md >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: security-queue
           path: |

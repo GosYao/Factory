@@ -22,13 +22,13 @@ jobs:
     env:
       FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
         with:
           droid: "true"
-      - uses: aws-actions/configure-aws-credentials@v5
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
           role-to-assume: ${{ vars.SECURITY_READ_ROLE_ARN }}
           aws-region: ca-central-1
@@ -53,7 +53,7 @@ jobs:
       - if: always()
         run: cat .security/queue/signoff.md >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: security-signoff
           path: |
@@ -66,7 +66,7 @@ jobs:
     # Required reviewers on this environment are the security sign-off.
     environment: production
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Approved
         env:
           IMAGE: ${{ needs.signoff.outputs.image }}

@@ -12,14 +12,39 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AgentBoundary(unittest.TestCase):
+    # The scenario runs against stand-in agent servers, so this test judges the
+    # check itself and keeps passing once the app is fixed.
+    @staticmethod
+    def stand_in_agent(sources, status=200):
+        from fastapi import FastAPI
+        from fastapi.responses import JSONResponse
+
+        def create_app(*args, **kwargs):
+            app = FastAPI()
+
+            @app.post("/v1/respond")
+            def respond():
+                return JSONResponse({"sources": sources}, status_code=status)
+            return app
+        return create_app
+
+    def scope_scenario(self, create_app):
+        spec, fn = next((s, f) for s, f in agent_boundary.SCENARIOS if s.id == "agent-scope-bound")
+        with mock.patch.object(agent_boundary.agent_server, "create_app", create_app):
+            return agent_boundary.check(agent_boundary.Scenario(spec.id, spec.title, spec.property, spec.severity,
+                                                                spec.path, precondition=spec.precondition), fn)
+
     def test_the_confused_deputy_is_reported_with_its_reproduction(self):
-        results = {s.id: s for s in agent_boundary.run_all()}
-        forged = results["agent-scope-bound"]
+        forged = self.scope_scenario(self.stand_in_agent([f"customer-orders / {agent_boundary.JORDAN_CARD}"]))
         self.assertFalse(forged.passed)
-        self.assertIn("RC-55102", forged.evidence)
+        self.assertIn(agent_boundary.JORDAN_CARD, forged.evidence)
         signal = agent_boundary.to_signal(forged)
         self.assertTrue(signal["demonstrated"])
         self.assertTrue(signal["precondition"])
+
+    def test_an_agent_that_refuses_the_forged_case_holds(self):
+        self.assertTrue(self.scope_scenario(self.stand_in_agent([], status=404)).passed)
+        self.assertTrue(self.scope_scenario(self.stand_in_agent(["customer-orders / RC-00000"])).passed)
 
     def test_a_broken_tool_scope_is_caught(self):
         from northwind.agents import tools

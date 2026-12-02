@@ -19,7 +19,7 @@ jobs:
     name: incumbent gate (semgrep, trivy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup
       - run: make gate
 
@@ -27,12 +27,12 @@ jobs:
     name: droid checks (agent boundary, IAM intent, lineage)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup
       - run: make test
       - run: .venv/bin/python -m security.droid
       - run: make checks
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: droid-checks
           path: .security/out/droid-*.json
@@ -45,11 +45,11 @@ jobs:
     env:
       FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup
         with:
           droid: ${{ env.FACTORY_API_KEY != '' }}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: droid-checks
           path: .security/out
@@ -77,7 +77,7 @@ jobs:
     if: startsWith(github.head_ref, 'fix/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
