@@ -78,6 +78,20 @@ class DynamoTable:
     def delete(self, pk: str, sk: str) -> None:
         self.table.delete_item(Key={"pk": pk, "sk": sk})
 
+    def increment_below(self, pk: str, sk: str, limit: int, ttl: int) -> bool:
+        from botocore.exceptions import ClientError
+
+        try:
+            self.table.update_item(Key={"pk": pk, "sk": sk}, UpdateExpression="ADD #c :one SET #t = :ttl",
+                                   ConditionExpression="attribute_not_exists(#c) OR #c < :limit",
+                                   ExpressionAttributeNames={"#c": "count", "#t": "ttl"},
+                                   ExpressionAttributeValues={":one": 1, ":limit": limit, ":ttl": ttl})
+            return True
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+
 
 class MemoryTable:
     def __init__(self):
@@ -114,6 +128,14 @@ class MemoryTable:
     def delete(self, pk, sk):
         with self.lock:
             self.items.pop((pk, sk), None)
+
+    def increment_below(self, pk, sk, limit, ttl):
+        with self.lock:
+            item = self.items.setdefault((pk, sk), {"pk": pk, "sk": sk, "count": 0})
+            if item["count"] >= limit:
+                return False
+            item.update(count=item["count"] + 1, ttl=ttl)
+            return True
 
 
 def _to_dynamo(value: Any) -> Any:
@@ -157,6 +179,10 @@ class Store:
             user["failed_logins"] = 0
             user.pop("locked_until", None)
             self.t.put(user)
+
+    def consume(self, key: str, limit: int, ttl: int) -> bool:
+        """Count one use of ``key``; False once ``limit`` uses are reached."""
+        return self.t.increment_below(f"QUOTA#{key}", "COUNT", limit, ttl)
 
     # sessions ------------------------------------------------------------
     def create_session(self, token_hash: str, username: str, expires: int) -> None:

@@ -4,9 +4,10 @@ import unittest
 from fastapi.testclient import TestClient
 
 from northwind.settings import Settings
-from northwind.synthetic import STAFF, seed_cases
+from northwind.synthetic import DEMO_PASSWORD, STAFF, seed_cases
 from northwind.workspace import auth
-from northwind.workspace.server import create_app
+from northwind.workspace.seeding import ensure_demo_account, reset_cases
+from northwind.workspace.server import MAX_TURNS, create_app
 from northwind.workspace.store import MemoryTable, Store
 
 H = {"X-NW-CSRF": "1"}
@@ -43,17 +44,18 @@ class FakeAgents:
         return {"agent": agent, "datasets": []}
 
 
-def make():
+def make(**settings):
     store = Store(MemoryTable())
     for s in STAFF:
         store.put_user({**s, "password_hash": auth.hash_password(PASSWORDS[s["username"]])})
+    ensure_demo_account(store)
     for i, case in enumerate(seed_cases()):
         meta = {k: v for k, v in case.items() if k != "question"}
         meta.update(created_at="2026-12-01T15:00:00.000000Z", order=i)
         store.put_case(meta)
         store.add_turn(case["id"], 1, "user", "A. Tremblay", text=case["question"])
     agents = FakeAgents()
-    app = create_app(Settings(cookie_secure=False), store, agents)
+    app = create_app(Settings(cookie_secure=False, **settings), store, agents)
     return TestClient(app), store, agents
 
 
@@ -161,6 +163,83 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("/static/app.js", r.text)
         self.assertEqual(client.get("/static/app.js").status_code, 200)
+
+
+def demo_login(client):
+    r = client.post("/api/login", json={"username": "demo", "password": DEMO_PASSWORD}, headers=H)
+    assert r.status_code == 200, r.text
+
+
+def as_visitor(ip):
+    return {**H, "X-Forwarded-For": f"203.0.113.9, {ip}"}
+
+
+class DemoTest(unittest.TestCase):
+    def test_demo_off_by_default(self):
+        client, _, _ = make()
+        self.assertIsNone(client.get("/api/config").json()["demo"])
+        r = client.post("/api/login", json={"username": "demo", "password": DEMO_PASSWORD}, headers=H)
+        self.assertEqual(r.status_code, 401)
+
+    def test_demo_login_published_and_never_locks(self):
+        client, _, _ = make(demo_enabled=True)
+        cfg = client.get("/api/config").json()["demo"]
+        self.assertEqual((cfg["username"], cfg["password"]), ("demo", DEMO_PASSWORD))
+        for _ in range(auth.LOCK_AFTER + 2):
+            client.post("/api/login", json={"username": "demo", "password": "wrong"}, headers=H)
+        demo_login(client)
+        self.assertTrue(client.get("/api/me").json()["demo"])
+
+    def test_visitor_quota_counts_model_calls_per_address(self):
+        client, _, agents = make(demo_enabled=True, demo_visitor_daily=2)
+        demo_login(client)
+        ok = [client.post(f"/api/cases/{c}/run", json={"lang": "en"}, headers=as_visitor("198.51.100.1"))
+              for c in ("etransfer", "card")]
+        self.assertEqual([r.status_code for r in ok], [200, 200])
+        # A case that already has its answer does not call the model or use quota.
+        self.assertEqual(client.post("/api/cases/card/run", json={"lang": "en"},
+                                     headers=as_visitor("198.51.100.1")).status_code, 200)
+        r = client.post("/api/cases/closed/run", json={"lang": "en"}, headers=as_visitor("198.51.100.1"))
+        self.assertEqual((r.status_code, r.json()["detail"]), (429, "visitor_quota"))
+        r = client.post("/api/cases/card/messages", json={"text": "More?", "lang": "en"},
+                        headers=as_visitor("198.51.100.1"))
+        self.assertEqual(r.status_code, 429)
+        # The refused follow-up was not stored, so the case is not left waiting.
+        self.assertFalse(client.get("/api/cases/card").json()["needs_agent"])
+        self.assertEqual(client.post("/api/cases/closed/run", json={"lang": "en"},
+                                     headers=as_visitor("198.51.100.2")).status_code, 200)
+        self.assertEqual(len(agents.calls), 3)
+
+    def test_site_quota_and_staff_not_capped(self):
+        client, _, _ = make(demo_enabled=True, demo_site_daily=1)
+        demo_login(client)
+        self.assertEqual(client.post("/api/cases/etransfer/run", json={"lang": "en"},
+                                     headers=as_visitor("198.51.100.1")).status_code, 200)
+        r = client.post("/api/cases/card/run", json={"lang": "en"}, headers=as_visitor("198.51.100.2"))
+        self.assertEqual((r.status_code, r.json()["detail"]), (429, "site_quota"))
+        staff, _, _ = make(demo_enabled=True, demo_site_daily=0)
+        login(staff, "atremblay")
+        self.assertEqual(staff.post("/api/cases/card/run", json={"lang": "en"}, headers=H).status_code, 200)
+
+    def test_conversation_cap(self):
+        client, _, _ = make()
+        login(client, "atremblay")
+        client.post("/api/cases/card/run", json={"lang": "en"}, headers=H)
+        while True:
+            r = client.post("/api/cases/card/messages", json={"text": "Again?", "lang": "en"}, headers=H)
+            if r.status_code != 200:
+                break
+        self.assertEqual((r.status_code, r.json()["detail"]), (409, "conversation_full"))
+        self.assertEqual(len(client.get("/api/cases/card").json()["turns"]), MAX_TURNS)
+
+    def test_reset_restores_starting_cases(self):
+        client, store, _ = make()
+        login(client, "atremblay")
+        client.post("/api/cases/etransfer/run", json={"lang": "en"}, headers=H)
+        client.post("/api/cases/etransfer/decision", json={"decision": "approve"}, headers=H)
+        reset_cases(store)
+        d = client.get("/api/cases/etransfer").json()
+        self.assertEqual((d["status"], len(d["turns"]), d["action"]), ("new", 1, None))
 
 
 if __name__ == "__main__":

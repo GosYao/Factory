@@ -24,6 +24,17 @@ variable "domain_name" {
   default     = "factory.toastlabs.io"
 }
 
+variable "waf_requests_per_5min" {
+  type        = number
+  description = "Requests one IP address may make in 5 minutes before WAF blocks it."
+  default     = 600
+}
+
+variable "waf_api_writes_per_5min" {
+  type        = number
+  description = "POST requests to /api/ one IP address may make in 5 minutes."
+  default     = 60
+}
 variable "model_id" {
   type        = string
   description = "Bedrock inference profile. The ca. profiles route only to ca-central-1 and ca-west-1."

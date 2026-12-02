@@ -27,6 +27,10 @@ output "certificate_validation" {
   }]
 }
 
+output "waf_web_acl_arn" {
+  value = aws_wafv2_web_acl.workspace.arn
+}
+
 output "vpc_id" {
   value = data.aws_eks_cluster.lab.vpc_config[0].vpc_id
 }

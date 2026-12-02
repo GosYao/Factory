@@ -82,4 +82,9 @@ data:
   NW_REPORTING_AGENT_URL: http://reporting-agent:8080
   # Marks the session cookie Secure and sends HSTS. Requires the HTTPS listener.
   NW_COOKIE_SECURE: "true"
+  # Public demo account (password shown on the sign-in page) and its caps on
+  # agent runs: per visitor IP per day, and for all visitors per day.
+  NW_DEMO_ENABLED: "true"
+  NW_DEMO_VISITOR_DAILY: "15"
+  NW_DEMO_SITE_DAILY: "500"
   LOG_LEVEL: INFO

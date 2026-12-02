@@ -5,9 +5,11 @@ It has no access to the customer datasets or to Bedrock; only the agents do.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,7 +18,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from ..settings import Settings
+from ..settings import TORONTO, Settings
+from ..synthetic import DEMO_ACCOUNT, DEMO_PASSWORD
 from . import auth
 from .store import Store, now_iso
 
@@ -24,6 +27,8 @@ log = logging.getLogger("northwind.workspace")
 STATIC = Path(__file__).parent / "static"
 CSRF_HEADER = "x-nw-csrf"
 AGENTS = ("support", "reporting")
+# Agent history is capped at 40 turns; stop follow-ups well before that.
+MAX_TURNS = 20
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
@@ -72,7 +77,7 @@ class ReferralBody(BaseModel):
 
 
 def _public_user(u: dict) -> dict:
-    return {k: u.get(k) for k in ("username", "display_name", "initials", "staff_id", "title", "agents")}
+    return {k: u.get(k) for k in ("username", "display_name", "initials", "staff_id", "title", "agents", "demo")}
 
 
 def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
@@ -118,7 +123,7 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
         if not session or int(session.get("expires", 0)) < time.time():
             raise HTTPException(status_code=401, detail="session expired")
         user = store.user(session["username"])
-        if not user or user.get("disabled"):
+        if not user or user.get("disabled") or (user.get("demo") and not settings.demo_enabled):
             raise HTTPException(status_code=401, detail="sign in required")
         user["_session"] = h
         return user
@@ -150,12 +155,16 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
             raise HTTPException(status_code=429, detail="too many attempts")
         username = body.username.strip().lower()
         user = store.user(username)
+        if user and user.get("demo") and not settings.demo_enabled:
+            user = None
         now = time.time()
-        if user and int(user.get("locked_until", 0)) > now:
+        # The demo password is public, so locking that account would only let
+        # anyone lock everyone else out of it.
+        if user and not user.get("demo") and int(user.get("locked_until", 0)) > now:
             auth.verify_password(body.password, None)
             raise HTTPException(status_code=423, detail="account temporarily locked")
         if not user or user.get("disabled") or not auth.verify_password(body.password, user.get("password_hash")):
-            if user:
+            if user and not user.get("demo"):
                 store.record_failure(username, now, auth.LOCK_AFTER, auth.LOCK_SECONDS)
             log.info('{"event":"login_failed"}')
             raise HTTPException(status_code=401, detail="invalid username or password")
@@ -175,6 +184,12 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
             store.delete_session(auth.token_hash(token))
         response.delete_cookie(auth.COOKIE, path="/")
         return {"ok": True}
+
+    @app.get("/api/config")
+    def config() -> dict:
+        demo = {"username": DEMO_ACCOUNT["username"], "password": DEMO_PASSWORD,
+                "visitor_daily": settings.demo_visitor_daily} if settings.demo_enabled else None
+        return {"demo": demo}
 
     @app.get("/api/me")
     def me(user: dict = Depends(current_user)) -> dict:
@@ -233,7 +248,21 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
                 out.append({"role": "agent", "text": t["response"]["answer"].get(lang) or t["response"]["answer"]["en"]})
         return out
 
-    def run_agent(case_id: str, user: dict, lang: str) -> dict:
+    def charge(user: dict, request: Request) -> None:
+        """Count one model call against the demo caps. Staff accounts are not capped."""
+        if not user.get("demo"):
+            return
+        day = datetime.now(TORONTO).date().isoformat()
+        ttl = int(time.time()) + 2 * 86400
+        # Keyed by a hash so the table never holds visitor addresses.
+        visitor = hashlib.sha256(f"{day}|{client_ip(request)}".encode()).hexdigest()[:24]
+        if not store.consume(f"demo-visitor#{day}#{visitor}", settings.demo_visitor_daily, ttl):
+            raise HTTPException(status_code=429, detail="visitor_quota")
+        if not store.consume(f"demo-site#{day}", settings.demo_site_daily, ttl):
+            log.warning('{"event":"demo_site_quota_reached","day":"%s"}', day)
+            raise HTTPException(status_code=429, detail="site_quota")
+
+    def run_agent(case_id: str, user: dict, lang: str, before_call: Any = None) -> dict:
         with case_lock(case_id):
             case = load_case(case_id, user)
             if not case["turns"] or case["turns"][-1]["role"] != "user":
@@ -242,6 +271,8 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
             agent = meta["agent"]
             payload = {"case": {k: meta.get(k) for k in ("id", "title", "scope", "customer")},
                        "history": history(case, lang)}
+            if before_call:
+                before_call()
             try:
                 resp = agents.respond(agent, payload)
             except Exception:  # noqa: BLE001
@@ -259,16 +290,19 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
             return store.case(case_id)
 
     @app.post("/api/cases/{case_id}/run")
-    def run(case_id: str, body: RunBody, user: dict = Depends(current_user)) -> dict:
-        case = run_agent(case_id, user, body.lang)
+    def run(case_id: str, body: RunBody, request: Request, user: dict = Depends(current_user)) -> dict:
+        case = run_agent(case_id, user, body.lang, before_call=lambda: charge(user, request))
         return detail(case, store.queue_status(case["meta"]["agent"], case_id))
 
     @app.post("/api/cases/{case_id}/messages")
-    def message(case_id: str, body: MessageBody, user: dict = Depends(current_user)) -> dict:
+    def message(case_id: str, body: MessageBody, request: Request, user: dict = Depends(current_user)) -> dict:
         with case_lock(case_id):
             case = load_case(case_id, user)
             if case["turns"] and case["turns"][-1]["role"] == "user":
                 raise HTTPException(status_code=409, detail="the agent is still answering")
+            if len(case["turns"]) >= MAX_TURNS:
+                raise HTTPException(status_code=409, detail="conversation_full")
+            charge(user, request)
             number = (case["turns"][-1]["n"] + 1) if case["turns"] else 1
             text = body.text.strip()
             if not store.add_turn(case_id, number, "user", user["display_name"], text={"orig": text}, lang=body.lang):
@@ -385,14 +419,29 @@ def _status_after(resp: dict, action: dict | None) -> tuple[str, int]:
     return "answered", 0
 
 
-def build() -> FastAPI:
+def _dynamo_store(settings: Settings) -> Store:
     import boto3
     from botocore.config import Config
 
     from .store import DynamoTable
 
-    settings = Settings()
     cfg = Config(region_name=settings.region, retries={"max_attempts": 4, "mode": "standard"},
                  connect_timeout=5, read_timeout=10)
-    table = boto3.resource("dynamodb", config=cfg).Table(settings.workspace_table)
-    return create_app(settings, Store(DynamoTable(table)), AgentClient(settings))
+    return Store(DynamoTable(boto3.resource("dynamodb", config=cfg).Table(settings.workspace_table)))
+
+
+def build() -> FastAPI:
+    settings = Settings()
+    return create_app(settings, _dynamo_store(settings), AgentClient(settings))
+
+
+def reset_job() -> None:
+    """Recreate the starting cases, and the demo account when the demo is on."""
+    from .seeding import ensure_demo_account, reset_cases
+
+    settings = Settings()
+    store = _dynamo_store(settings)
+    if settings.demo_enabled:
+        ensure_demo_account(store)
+    n = reset_cases(store)
+    log.info('{"event":"cases_reset","cases":%d,"demo":%s}', n, str(settings.demo_enabled).lower())

@@ -3,7 +3,7 @@
 const S = {
   lang: localStorage.getItem('nw.lang') === 'fr' ? 'fr' : 'en',
   me: null, agent: null, queues: {}, pick: {}, detail: null, access: {}, accessError: {},
-  running: new Set(), error: null, copied: null, loginError: null, loading: false, input: '', wantCase: null,
+  running: new Set(), error: null, copied: null, loginError: null, loading: false, input: '', wantCase: null, config: {},
 };
 const $ = (id) => document.getElementById(id);
 const T = (en, fr) => (S.lang === 'fr' ? fr : en);
@@ -68,8 +68,30 @@ const DATASETS = {
 };
 
 // ---------------------------------------------------------------- data flow
+function errText(e) {
+  if (e.message === 'visitor_quota') return T('You have reached today\'s limit of agent questions for the demo. Try again tomorrow.', 'Vous avez atteint la limite quotidienne de questions aux agents pour la démo. Réessayez demain.');
+  if (e.message === 'site_quota') return T('The demo has reached its daily limit of agent questions. Try again tomorrow.', 'La démo a atteint sa limite quotidienne de questions aux agents. Réessayez demain.');
+  if (e.message === 'conversation_full') return T('This conversation is full. Cases reset every hour.', 'Cette conversation est pleine. Les dossiers sont réinitialisés chaque heure.');
+  return e.message;
+}
+
+async function signIn(username, password) {
+  S.loginError = null;
+  try {
+    S.me = await api('/api/login', { method: 'POST', body: { username, password } });
+    await enter();
+  } catch (err) {
+    S.loginError = err.status === 401 ? T('Wrong username or password.', "Nom d'utilisateur ou mot de passe incorrect.")
+      : err.status === 423 ? T('Too many failed attempts. Try again in 15 minutes.', 'Trop de tentatives échouées. Réessayez dans 15 minutes.')
+        : err.status === 429 ? T('Too many attempts from this address. Wait a few minutes.', 'Trop de tentatives depuis cette adresse. Patientez quelques minutes.')
+          : err.message;
+    render();
+  }
+}
+
 async function boot() {
   readHash();
+  S.config = await api('/api/config').catch(() => ({}));
   try { S.me = await api('/api/me'); await enter(); } catch (e) { if (e.status !== 401) S.loginError = e.message; render(); }
 }
 
@@ -117,7 +139,7 @@ async function withCase(id, fn) {
     const d = await fn();
     if (S.detail && S.detail.case.id === id) S.detail = d;
     await loadQueue(d.case.agent);
-  } catch (e) { if (e.status !== 401 && S.pick[S.agent] === id) S.error = e.message; }
+  } catch (e) { if (e.status !== 401 && S.pick[S.agent] === id) S.error = errText(e); }
   S.running.delete(id); render();
 }
 
@@ -329,12 +351,22 @@ function leftView() {
   return `${sw}<p class="blurb">${BLURBS[S.agent]()}</p><span class="label">${QUEUE_NAMES[S.agent]()}</span>${list || `<p class="empty">${S.loading ? T('Loading…', 'Chargement…') : T('Nothing waiting.', 'Rien en attente.')}</p>`}`;
 }
 
+function demoBox() {
+  const d = S.config.demo;
+  if (!d) return '';
+  return `<div class="demo"><strong>${T('Public demo', 'Démo publique')}</strong>
+    <p>${T(`Sign in as <code>${esc(d.username)}</code> with password <code>${esc(d.password)}</code>.`, `Connectez-vous avec <code>${esc(d.username)}</code> et le mot de passe <code>${esc(d.password)}</code>.`)}</p>
+    <p class="fine">${T(`All visitors share the same cases, and they reset every hour. Each visitor can ask the agents ${d.visitor_daily} questions a day. Everything you type is visible to other visitors.`, `Tous les visiteurs partagent les mêmes dossiers, réinitialisés chaque heure. Chaque visiteur peut poser ${d.visitor_daily} questions par jour aux agents. Tout ce que vous écrivez est visible par les autres visiteurs.`)}</p>
+    <button class="btn" data-action="demo-login">${T('Sign in with the demo account', 'Se connecter avec le compte de démo')}</button></div>`;
+}
+
 function loginView() {
   return `<div class="login-card"><h1>${T('Agent Workspace', 'Espace agent')}</h1><p class="fine">${T('Sign in with your NorthWind staff account.', 'Connectez-vous avec votre compte du personnel NorthWind.')}</p>
     <form data-form="login"><label>${T('Username', "Nom d'utilisateur")}<input name="username" autocomplete="username" required></label>
     <label>${T('Password', 'Mot de passe')}<input name="password" type="password" autocomplete="current-password" required></label>
     ${S.loginError ? `<div class="err">${esc(S.loginError)}</div>` : ''}
     <button class="btn primary">${T('Sign in', 'Se connecter')}</button></form>
+    ${demoBox()}
     <p class="fine">${T('Authorized staff only. All activity is logged.', 'Personnel autorisé seulement. Toute activité est journalisée.')}</p></div>`;
 }
 
@@ -357,7 +389,8 @@ function render() {
     return;
   }
   const me = S.me;
-  $('staff').innerHTML = `<span class="avatar">${esc(me.initials)}</span><div>${esc(me.display_name)}<small>${esc(L(me.title))} · ${T('Staff ID', 'ID employé')} ${esc(me.staff_id)}</small></div><button class="btn small signout" data-action="logout">${T('Sign out', 'Déconnexion')}</button>`;
+  const sub = me.demo ? esc(L(me.title)) : `${esc(L(me.title))} · ${T('Staff ID', 'ID employé')} ${esc(me.staff_id)}`;
+  $('staff').innerHTML = `<span class="avatar">${esc(me.initials)}</span><div>${esc(me.display_name)}<small>${sub}</small></div><button class="btn small signout" data-action="logout">${T('Sign out', 'Déconnexion')}</button>`;
   $('left').innerHTML = leftView();
   if (!S.detail) {
     $('centre').innerHTML = `<div class="thread"><p class="empty">${S.error ? esc(S.error) : T('Loading…', 'Chargement…')}</p></div>`;
@@ -384,6 +417,7 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const act = b.dataset.action;
   if (act === 'lang') { S.lang = b.dataset.id; localStorage.setItem('nw.lang', S.lang); render(); return; }
+  if (act === 'demo-login' && S.config.demo) { signIn(S.config.demo.username, S.config.demo.password); return; }
   if (!S.me) return;
   if (act === 'logout') { api('/api/logout', { method: 'POST' }).finally(() => { S.me = null; S.detail = null; S.queues = {}; S.access = {}; render(); }); }
   else if (act === 'agent') { S.agent = b.dataset.id; S.detail = null; render(); const id = S.pick[S.agent] || (S.queues[S.agent][0] || {}).id; if (id) openCase(id); }
@@ -403,17 +437,7 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (form.dataset.form === 'login') {
     const fd = new FormData(form);
-    S.loginError = null;
-    try {
-      S.me = await api('/api/login', { method: 'POST', body: { username: fd.get('username'), password: fd.get('password') } });
-      await enter();
-    } catch (err) {
-      S.loginError = err.status === 401 ? T('Wrong username or password.', "Nom d'utilisateur ou mot de passe incorrect.")
-        : err.status === 423 ? T('Too many failed attempts. Try again in 15 minutes.', 'Trop de tentatives échouées. Réessayez dans 15 minutes.')
-          : err.status === 429 ? T('Too many attempts from this address. Wait a few minutes.', 'Trop de tentatives depuis cette adresse. Patientez quelques minutes.')
-            : err.message;
-      render();
-    }
+    await signIn(fd.get('username'), fd.get('password'));
   } else if (form.dataset.form === 'ask') {
     const text = S.input.trim();
     if (!text || !S.detail) return;

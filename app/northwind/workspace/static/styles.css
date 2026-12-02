@@ -137,6 +137,10 @@ p{margin:0}
 .login-card input{border:1px solid #cfc8b8;border-radius:8px;padding:9px 12px;font:inherit;background:#faf8f3;color:var(--ink)}
 .login-card input:focus{outline:3px solid #6fae96;outline-offset:1px}
 .login-card .btn{justify-self:start}
+.demo{border:1px solid #cfe0d6;background:#f1f7f3;border-radius:10px;padding:12px 14px;margin:4px 0 12px;font-size:13px;display:grid;gap:6px}
+.demo p{margin:0}
+.demo code{background:#fff;border:1px solid #d9e6de;border-radius:5px;padding:1px 5px;font-size:12px}
+.demo .btn{justify-self:start}
 .err{font-size:13px;color:var(--deny);background:var(--deny-bg);border:1px solid var(--deny-line);border-radius:8px;padding:8px 11px}
 .working{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 .spinner{width:14px;height:14px;border-radius:50%;border:2px solid #cfe2d8;border-top-color:var(--forest);animation:spin .9s linear infinite}

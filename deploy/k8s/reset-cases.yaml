@@ -1,0 +1,48 @@
+# Recreates the five starting cases every hour, so the shared public demo
+# stays usable after visitors approve actions or fill a conversation.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reset-cases
+  namespace: northwind
+  labels: {app.kubernetes.io/name: reset-cases, app.kubernetes.io/part-of: northwind}
+spec:
+  schedule: "0 * * * *"
+  timeZone: America/Toronto
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: reset-cases, app.kubernetes.io/part-of: northwind, northwind/tier: job}
+        spec:
+          # Same identity as the workspace: it only needs the workspace table.
+          serviceAccountName: workspace
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: reset
+              image: northwind-app
+              args: ["reset-cases"]
+              envFrom:
+                - configMapRef: {name: northwind-config}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: 500m, memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                capabilities: {drop: ["ALL"]}

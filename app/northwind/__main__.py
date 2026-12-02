@@ -1,4 +1,4 @@
-"""Entry point: ``python -m northwind workspace|agent``."""
+"""Entry point: ``python -m northwind workspace|agent|reset-cases``."""
 from __future__ import annotations
 
 import argparse
@@ -8,12 +8,18 @@ import os
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="northwind")
-    parser.add_argument("role", choices=["workspace", "agent"])
+    parser.add_argument("role", choices=["workspace", "agent", "reset-cases"])
     parser.add_argument("--host", default="0.0.0.0")  # noqa: S104 - container listens on the pod IP
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
     args = parser.parse_args()
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if args.role == "reset-cases":
+        from .workspace.server import reset_job
+
+        reset_job()
+        return
+
     import uvicorn
 
     if args.role == "workspace":

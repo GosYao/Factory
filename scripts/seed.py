@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
@@ -22,12 +21,12 @@ import boto3  # noqa: E402
 from botocore.exceptions import ClientError  # noqa: E402
 
 from northwind.datasets import _DENIED_CODES  # noqa: E402,F401
-from northwind.synthetic import STAFF, build_dataset, seed_cases  # noqa: E402
+from northwind.synthetic import STAFF, build_dataset  # noqa: E402
 from northwind.workspace.auth import generate_password, hash_password  # noqa: E402
+from northwind.workspace.seeding import ensure_demo_account, reset_cases  # noqa: E402
 from northwind.workspace.store import DynamoTable, Store  # noqa: E402
 
 SECRET = "northwind/staff-initial-credentials"
-OWNERS = {"support": "A. Tremblay", "reporting": "M. Okafor"}
 _float_free = lambda item: json.loads(json.dumps(item))  # noqa: E731
 
 
@@ -69,17 +68,9 @@ def seed_workspace(store: Store, sm, rotate: bool, reset: bool) -> None:
         if rotate or not profile["password_hash"]:
             profile["password_hash"] = hash_password(pw[s["username"]])
         store.put_user(profile)
-    base = datetime.now(timezone.utc)
-    for i, case in enumerate(seed_cases()):
-        if store.case(case["id"]) and not reset:
-            continue
-        store.reset_case(case["id"])
-        created = (base - timedelta(minutes=5 - i)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-        meta = {k: v for k, v in case.items() if k != "question"}
-        meta.update(created_at=created, order=i)
-        store.put_case(meta)
-        store.add_turn(case["id"], 1, "user", OWNERS[case["agent"]], text=case["question"], lang="en")
-    print(f"workspace: {len(STAFF)} staff accounts, {len(seed_cases())} cases (reset={reset})")
+    ensure_demo_account(store)
+    n = reset_cases(store, reset)
+    print(f"workspace: {len(STAFF)} staff accounts + demo account, {n} cases (reset={reset})")
 
 
 def main() -> None:

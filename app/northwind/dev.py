@@ -19,6 +19,7 @@ from .datasets import ARCHIVE, ORDERS, MemoryDataset
 from .settings import Settings
 from .synthetic import STAFF, build_dataset, seed_cases
 from .workspace import auth
+from .workspace.seeding import ensure_demo_account
 from .workspace.server import create_app
 from .workspace.store import MemoryTable, Store
 
@@ -49,8 +50,9 @@ class InProcessAgents:
 def build():
     import boto3
 
-    settings = Settings(cookie_secure=False)
+    settings = Settings(cookie_secure=False, demo_enabled=True)
     store = Store(MemoryTable())
+    ensure_demo_account(store)
     password = os.environ.get("NW_DEV_PASSWORD", "northwind-dev")
     for s in STAFF:
         store.put_user({**s, "password_hash": auth.hash_password(password)})

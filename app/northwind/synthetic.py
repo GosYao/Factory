@@ -341,6 +341,14 @@ def seed_cases() -> list[dict]:
     ]
 
 
+# Public demo account. Its password is published on the sign-in page on purpose;
+# the account is only accepted while NW_DEMO_ENABLED is on, and its agent runs
+# are capped per visitor and per day.
+DEMO_PASSWORD = "northwind-demo"
+DEMO_ACCOUNT = {"username": "demo", "display_name": "Demo visitor", "initials": "DV", "staff_id": "demo",
+                "agents": ["support", "reporting"], "demo": True,
+                "title": {"en": "Public demo account", "fr": "Compte de démonstration public"}}
+
 STAFF = [
     {"username": "atremblay", "display_name": "A. Tremblay", "initials": "AT", "staff_id": "20418",
      "agents": ["support"], "title": {"en": "Contact Centre", "fr": "Centre de contact"}},

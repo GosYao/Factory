@@ -8,6 +8,7 @@ resources:
   - agents.yaml
   - networkpolicy.yaml
   - ingress.yaml
+  - reset-cases.yaml
 images:
   - name: northwind-app
     newName: 116933114817.dkr.ecr.ca-central-1.amazonaws.com/northwind/agent-workspace

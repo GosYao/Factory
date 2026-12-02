@@ -42,3 +42,6 @@ class Settings:
     workload: str = field(default_factory=lambda: os.environ.get("NW_WORKLOAD", ""))
     namespace: str = field(default_factory=lambda: os.environ.get("NW_NAMESPACE", ""))
     agent_timeout_seconds: float = field(default_factory=lambda: float(os.environ.get("NW_AGENT_TIMEOUT", "110")))
+    demo_enabled: bool = field(default_factory=lambda: _flag("NW_DEMO_ENABLED", False))
+    demo_visitor_daily: int = field(default_factory=lambda: int(os.environ.get("NW_DEMO_VISITOR_DAILY", "15")))
+    demo_site_daily: int = field(default_factory=lambda: int(os.environ.get("NW_DEMO_SITE_DAILY", "500")))
