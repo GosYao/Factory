@@ -93,3 +93,39 @@ spec:
             matchLabels: {app.kubernetes.io/name: workspace}
       ports:
         - {protocol: TCP, port: 8080}
+---
+# Agents resolve case scope on the internal listener, never the ALB's port.
+# IAM table access is unchanged.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents-to-workspace
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {northwind/tier: agent}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: workspace}
+      ports:
+        - {protocol: TCP, port: 8081}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workspace-from-agents
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: workspace}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: support-agent}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: reporting-agent}
+      ports:
+        - {protocol: TCP, port: 8081}

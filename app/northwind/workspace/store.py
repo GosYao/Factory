@@ -24,8 +24,11 @@ class DynamoTable:
     def __init__(self, table: Any):
         self.table = table
 
-    def get(self, pk: str, sk: str) -> dict | None:
-        item = self.table.get_item(Key={"pk": pk, "sk": sk}).get("Item")
+    def get(self, pk: str, sk: str, consistent: bool = False) -> dict | None:
+        kwargs: dict[str, Any] = {"Key": {"pk": pk, "sk": sk}}
+        if consistent:
+            kwargs["ConsistentRead"] = True
+        item = self.table.get_item(**kwargs).get("Item")
         return plain(item) if item else None
 
     def put(self, item: dict, if_absent: bool = False) -> bool:
@@ -98,7 +101,7 @@ class MemoryTable:
         self.items: dict[tuple[str, str], dict] = {}
         self.lock = threading.Lock()
 
-    def get(self, pk, sk):
+    def get(self, pk, sk, consistent=False):
         with self.lock:
             item = self.items.get((pk, sk))
             return copy.deepcopy(item) if item else None
@@ -226,6 +229,10 @@ class Store:
             if e["case_id"] == case_id:
                 return e
         return None
+
+    def case_meta(self, case_id: str) -> dict | None:
+        """Resolve current scope without loading turns, actions, or staff data."""
+        return self.t.get(f"CASE#{case_id}", "META", consistent=True)
 
     def case(self, case_id: str) -> dict | None:
         rows = self.t.query(f"CASE#{case_id}")
