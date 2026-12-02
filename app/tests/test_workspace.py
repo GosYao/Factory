@@ -143,6 +143,52 @@ class WorkspaceTest(unittest.TestCase):
         texts = [a["text"]["en"] for a in d["audit"]]
         self.assertIn("Approved the proposed action; sent to Payments Operations", texts)
 
+    def test_decision_body_cannot_change_the_stored_action(self):
+        attacks = [
+            {"order_id": "ET-99999"},
+            {"amount_cents": 99999999},
+            {"team_code": "card-services"},
+            {"order_id": "ET-99999", "amount_cents": 99999999, "team_code": "card-services",
+             "code": "reissue_card_courier", "title": {"en": "Injected", "fr": "Injected"}},
+        ]
+        for case_id, decision, status in (("etransfer", "approve", "approved"),
+                                          ("closed", "handoff", "handed_off"),
+                                          ("etransfer", "decline", "declined")):
+            for attack in attacks:
+                with self.subTest(decision=decision, attack=attack):
+                    client, store, _ = make()
+                    login(client, "atremblay")
+                    run = client.post(f"/api/cases/{case_id}/run", json={"lang": "en"}, headers=H)
+                    self.assertEqual(run.status_code, 200)
+                    proposed = run.json()["action"]
+                    with mock.patch.object(store, "add_team_item", wraps=store.add_team_item) as dispatch:
+                        r = client.post(f"/api/cases/{case_id}/decision",
+                                        json={"decision": decision, **attack}, headers=H)
+                        self.assertEqual(store.team_items("card-services"), [])
+                        self.assertEqual(r.status_code, 200)
+                        sent = store.team_items(proposed["team_code"])
+                        if decision == "decline":
+                            dispatch.assert_not_called()
+                            self.assertEqual(sent, [])
+                        else:
+                            dispatch.assert_called_once_with(
+                                proposed["team_code"], case_id,
+                                {"action": proposed["code"], "order_id": proposed.get("order_id"),
+                                 "title": proposed["title"], "requested_by": "A. Tremblay"})
+                            self.assertEqual(len(sent), 1)
+                            self.assertEqual(sent[0]["order_id"], proposed.get("order_id"))
+                            self.assertNotIn("amount_cents", sent[0])
+                        self.assertEqual(r.json()["status"], status)
+                        self.assertEqual(r.json()["action"]["status"], status)
+                        for key in ("order_id", "team_code", "code", "title", "amount_cents"):
+                            self.assertEqual(r.json()["action"].get(key), proposed.get(key))
+                        # Retrying the attack cannot send another item or change the decision.
+                        retry = client.post(f"/api/cases/{case_id}/decision",
+                                            json={"decision": decision, **attack}, headers=H)
+                        self.assertEqual(retry.status_code, 409)
+                        self.assertEqual(store.team_items(proposed["team_code"]), sent)
+                        self.assertEqual(store.team_items("card-services"), [])
+
     def test_access_denied_case_and_handoff(self):
         client, store, _ = make()
         login(client, "atremblay")

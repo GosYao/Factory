@@ -71,9 +71,6 @@ class MessageBody(BaseModel):
 
 class DecisionBody(BaseModel):
     decision: Literal["approve", "decline", "handoff"]
-    # Lets staff correct a mistyped order number or route to another team when approving.
-    order_id: str | None = Field(default=None, max_length=32)
-    team_code: str | None = Field(default=None, max_length=32)
 
 
 class ReferralBody(BaseModel):
@@ -376,10 +373,6 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
             text = {"en": f"Handed the request to {team['en']}", "fr": f"A transféré la demande à : {team['fr']}"}
         else:
             text = {"en": "Declined the proposed action", "fr": "A refusé l'action proposée"}
-        if body.order_id:
-            action = {**action, "order_id": body.order_id}
-        if body.team_code:
-            action = {**action, "team_code": body.team_code}
         if body.decision != "decline":
             store.add_team_item(action["team_code"], case_id, {"action": action["code"], "order_id": action.get("order_id"),
                                                                "title": action["title"], "requested_by": user["display_name"]})
