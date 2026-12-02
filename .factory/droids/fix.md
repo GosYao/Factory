@@ -1,7 +1,7 @@
 ---
 name: fix
 description: Fix one ranked security root cause so every gate passes. Never suppresses; proves the fix with an exploit-reproducing regression test and the verifier.
-model: gpt-5.5
+model: gpt-6.1-sol
 reasoningEffort: high
 ---
 

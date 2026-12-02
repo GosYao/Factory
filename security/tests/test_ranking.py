@@ -133,7 +133,8 @@ class Lineage(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(stages["triage"]["family"], "zhipu")
         self.assertEqual(stages["fix"]["family"], "openai")
-        self.assertEqual(stages["verify"]["family"], "google")
+        self.assertEqual(stages["verify"]["family"], "xai")
+        self.assertEqual(stages["redteam"]["family"], "moonshot")
 
     def test_an_author_family_model_is_refused(self):
         _, problems = droid.lineage(self.tree(fix="claude-sonnet-5"))

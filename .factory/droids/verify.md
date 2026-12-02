@@ -1,7 +1,7 @@
 ---
 name: verify
 description: Independent review of a verified security fix by a different model family than the fixer. Read-only; approves or requests changes, never edits.
-model: gemini-3.1-pro-preview
+model: grok-4.7
 reasoningEffort: high
 tools: read-only
 ---

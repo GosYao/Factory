@@ -141,7 +141,9 @@ def run(prompt_file: Path, model: str, effort: str | None, cwd: Path, timeout: i
     if expired.is_set():
         result["error"] = f"the model run timed out after {timeout} seconds"
     elif code != 0:
-        result["error"] = f"droid exec exited {code}" + (": " + noise[-1][:200] if noise else "")
+        blocked = [n for n in noise if "blocked by organization policy" in n.lower()]
+        result["error"] = (f"{model} is blocked by the organization's model policy" if blocked else
+                           f"droid exec exited {code}" + (": " + noise[-1][:200] if noise else ""))
     elif not result["text"].strip():
         result["error"] = "the model returned no text"
     elif result["model"] and result["model"] != model:
@@ -163,10 +165,32 @@ def describe(run_result: dict, stage: str, file: str) -> str:
     return f"**{stage} model:** {named}, reasoning `{run_result['effort']}`. {', '.join(numbers)}."
 
 
-def main() -> int:
+def probe(stages: dict[str, dict], root: Path = ROOT) -> list[str]:
+    """Problems running each stage's model on a one-line prompt (policy blocks, missing CLI, auth)."""
+    import tempfile
+    problems = []
+    with tempfile.TemporaryDirectory() as tmp:
+        prompt = Path(tmp) / "probe.md"
+        prompt.write_text("Reply with the single word ok.\n")
+        for name, info in stages.items():
+            if not info.get("file"):
+                continue
+            r = run(prompt, info["model"], info.get("effort"), Path(tmp), timeout=180)
+            if not r["ok"]:
+                problems.append(f"{name}: {r['error']}")
+    return problems
+
+
+def main(argv=None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="Check model lineage, and with --probe that each model runs.")
+    parser.add_argument("--probe", action="store_true")
+    args = parser.parse_args(argv)
     stages, problems = lineage()
     for name, info in stages.items():
         print(f"{name:14} {info['model']:28} {info['family']}")
+    if args.probe and not problems:
+        problems += probe(stages)
     for p in problems:
         print("PROBLEM: " + p)
     print("lineage: " + ("ok" if not problems else f"{len(problems)} problem(s)"))

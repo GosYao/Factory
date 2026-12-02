@@ -1,7 +1,7 @@
 ---
 name: redteam
 description: Adversarial tester for the NorthWind agents in the staging namespace. A different model family from the agents it attacks and from the code's author.
-model: gemini-3.1-pro-preview
+model: kimi-k3
 reasoningEffort: high
 tools: read-only
 ---
