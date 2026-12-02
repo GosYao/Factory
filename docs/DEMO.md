@@ -224,6 +224,12 @@ test wiring only.
   check reports it anymore. A fix to code that Droid checks in the tree
   closes its issue on the next nightly run after it merges, as #4 did. A
   finding from staging (#20) closes once staging runs the fix.
+- **Why not just use Factory's automated security review?** It runs on
+  every PR (`droid security review` job), and its findings join the queue as
+  a signal source. It is a model reading the diff, so its claims rank with
+  confidence 0.5 and stay in the backlog until a Droid probe reproduces them
+  or another source reports the same problem. The targeted checks are what
+  turn a claim into evidence.
 - **Is production fixed, then?** Not until a release. Production still runs
   the image deployed before #3 and #5 merged. Shipping them is the
   release step: `release.yml`, the sign-off report, then `@garymax-cloud`'s

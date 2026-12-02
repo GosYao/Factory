@@ -7,7 +7,8 @@
   B  blast radius   the most sensitive data the affected components can reach (reach graph)
   X  exposure       how reachable the affected components are; a control lowers it only
                     when a probe result proves the control blocks this class of attack
-  C  confidence     how sure we are the finding is real where it runs
+  C  confidence     how sure we are the finding is real where it runs; a model review's
+                    claim alone is 0.5, so it cannot leave the backlog without corroboration
 
 Tiers: 70 and above "fix now", 40 to 69 "fix soon" (14 days), below 40 "backlog".
 
@@ -32,6 +33,7 @@ TIERS = (("fix now", 70.0), ("fix soon", 40.0), ("backlog", 0.0))
 SLA_DAYS = {"fix now": 2, "fix soon": 14, "backlog": None}
 CONTROL_FACTOR = 0.5
 PRECONDITION_E = 0.6
+MODEL_CLAIM_C = 0.5
 
 
 def tier_of(score: float) -> str:
@@ -122,6 +124,8 @@ def _control_applies(result: dict, cause: RootCause) -> bool:
 def confidence(cause: RootCause) -> tuple[float, str]:
     if any(s.demonstrated for s in cause.signals):
         return 1.0, "reproduced against a running system"
+    if cause.sources == ["droid-review"]:
+        return MODEL_CLAIM_C, "a model review's claim, not reproduced or reported by another source"
     if cause.kind in ("vuln-os", "vuln-lang"):
         if any(f.startswith(("loaded by", f"{cause.signals[0].package.lower()} is imported")) for f in cause.facts):
             return 1.0, "the runtime probe saw the package in use"

@@ -188,7 +188,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     stages, problems = lineage()
     for name, info in stages.items():
-        print(f"{name:14} {info['model']:28} {info['family']}")
+        print(f"{name:16} {info['model']:28} {info['family']}")
     if args.probe and not problems:
         problems += probe(stages)
     for p in problems:

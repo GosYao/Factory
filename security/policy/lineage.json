@@ -1,12 +1,13 @@
 {
-  "_doc": "Which model family does each stage. No stage may share a family with the code's author or with the stage it checks. Enforced by security/droid.py before any model runs.",
+  "_doc": "Which model family does each stage. No stage may share a family with the code's author or with the stage it checks. Enforced by security/droid.py before any model runs. security_review is Factory's Droid security review on each pull request; it reviews fix PRs, so it may not share the fixer's family.",
   "author_family": "anthropic",
   "agent_runtime_family": "anthropic",
   "stages": {
     "redteam": ".factory/droids/redteam.md",
     "triage": ".factory/droids/triage.md",
     "fix": ".factory/droids/fix.md",
-    "verify": ".factory/droids/verify.md"
+    "verify": ".factory/droids/verify.md",
+    "security_review": ".factory/droids/security-review.md"
   },
   "must_differ": [
     ["redteam", "author"],
@@ -15,7 +16,9 @@
     ["fix", "author"],
     ["verify", "author"],
     ["verify", "fix"],
-    ["verify", "triage"]
+    ["verify", "triage"],
+    ["security_review", "author"],
+    ["security_review", "fix"]
   ],
   "families": {
     "claude-": "anthropic",

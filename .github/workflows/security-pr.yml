@@ -1,6 +1,7 @@
 # Every pull request: the incumbent gate decides pass/fail; Droid adds its own
-# checks, the ranked queue for this change, and, on fix/ branches, the
-# verified-fix gates. The queue comment is evidence for the reviewer.
+# checks, Factory's Droid security review (advisory), the ranked queue for this
+# change, and, on fix/ branches, the verified-fix gates. The queue comment is
+# evidence for the reviewer.
 name: security-pr
 
 on:
@@ -37,10 +38,53 @@ jobs:
           name: droid-checks
           path: .security/out/droid-*.json
 
+  # Factory's Droid security review (STRIDE, OWASP Top 10, OWASP LLM Top 10)
+  # on this diff. Advisory and not a required check: its findings reach the
+  # queue below as unproven droid-review signals. The model comes from
+  # .factory/droids/security-review.md and passes the lineage check first.
+  security-review:
+    name: droid security review (advisory)
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write   # the action exchanges it for a Factory Droid App token
+      checks: write     # its own "Droid Security Review" check
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base
+          persist-credentials: false
+      - name: Model lineage (base branch, so a pull request cannot pick its own reviewer)
+        id: lineage
+        run: |
+          cd .base
+          python3 -m security.droid
+          model=$(sed -n 's/^model: *//p' .factory/droids/security-review.md 2>/dev/null)
+          cd .. && rm -rf .base
+          # An empty security_model would fall back to the action's default model.
+          [ -n "$model" ] || { echo "::error::the base branch names no security-review model"; exit 1; }
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+      - uses: Factory-AI/droid-action@035954f0d86a72304d87a75a8625aa34699e1274 # v14
+        with:
+          factory_api_key: ${{ secrets.FACTORY_API_KEY }}
+          automatic_review: "false"
+          automatic_security_review: "true"
+          security_model: ${{ steps.lineage.outputs.model }}
+          fix_mode: "off"
+
   queue:
     name: ranked queue for this change
     runs-on: ubuntu-latest
-    needs: droid-checks
+    needs: [droid-checks, security-review]
+    # Runs whether or not the advisory review ran or succeeded.
+    if: ${{ !cancelled() && needs.droid-checks.result == 'success' }}
     # Forks get no secrets; the queue then runs without the triage model.
     env:
       FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
@@ -54,6 +98,13 @@ jobs:
           name: droid-checks
           path: .security/out
       - run: make signals
+      - name: Droid security review findings (unproven claims)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .venv/bin/python -m security.review_signals --repo "${{ github.repository }}" \
+            --pr "${{ github.event.pull_request.number }}" --head "${{ github.event.pull_request.head.sha }}" \
+            --out .security/out/droid-security-review.json
       - name: Queue (tree only; the nightly job adds the deployed image and staging evidence)
         run: |
           model=""; [ -n "$FACTORY_API_KEY" ] || model="--no-model"

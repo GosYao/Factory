@@ -66,7 +66,8 @@ def load_signals(scan_dir: Path, tree_only: bool = False) -> tuple[list[findings
                         "detail": doc.get("detail", "")})
         if doc.get("status") == "error":
             problems.append(f"{doc.get('label', path.stem)} could not run: {doc.get('detail', '')}")
-        signals += findings.from_droid(doc.get("signals", []), origin=doc.get("origin", "repo"))
+        signals += findings.from_droid(doc.get("signals", []), origin=doc.get("origin", "repo"),
+                                       source=doc.get("source", "droid"))
     return signals, results, problems
 
 
