@@ -118,15 +118,25 @@ def run(kind: str, ctx: AgentContext, history: list[dict], client: Any, model_id
         for k in usage:
             usage[k] += resp.get("usage", {}).get(k, 0)
         message = resp["output"]["message"]
-        messages.append(message)
+        # Bedrock rejects empty content when a model reply is replayed.
+        message = {**message, "content": [c for c in message.get("content", [])
+                                          if "text" not in c or c["text"].strip()]}
+        if message["content"]:
+            messages.append(message)
         uses = [c["toolUse"] for c in message.get("content", []) if "toolUse" in c]
         if not uses:
             if nudged:
                 text = " ".join(c.get("text", "") for c in message.get("content", [])).strip()
-                final = {"answer_en": text, "answer_fr": text, "proposed_action": "none", "draft_reply": ""}
+                final = {"answer_en": text or "I could not generate an answer. Please rephrase your question.",
+                         "answer_fr": text or "Je n'ai pas pu générer de réponse. Veuillez reformuler votre question.",
+                         "proposed_action": "none", "draft_reply": ""}
                 break
             nudged = True
-            messages.append({"role": "user", "content": [{"text": f"Call {SUBMIT} now with your answer."}]})
+            nudge = {"text": f"Call {SUBMIT} now with your answer."}
+            if messages[-1]["role"] == "user":
+                messages[-1]["content"].append(nudge)
+            else:
+                messages.append({"role": "user", "content": [nudge]})
             continue
         results = []
         for use in uses:
