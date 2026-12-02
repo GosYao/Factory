@@ -52,19 +52,21 @@ class ValidatingModel:
 
 
 class EmptyResponseTest(unittest.TestCase):
-    def agent_client(self, model, kind="support"):
+    def agent_client(self, model, kind, store):
         settings = Settings(agent_kind=kind, agent_token="empty-response-test-token",
                             business_date=date(2026, 12, 1), cookie_secure=False)
         datasets = {ORDERS: MemoryDataset(ORDERS, ORDERS_ITEMS),
                     ARCHIVE: MemoryDataset(ARCHIVE, ARCHIVE_ITEMS, denied=(kind == "support"))}
-        client = TestClient(agent_server.create_app(settings, datasets, model, None))
+        cases = TestClient(ws_server.create_case_app(settings, store))
+        self.addCleanup(cases.close)
+        client = TestClient(agent_server.create_app(settings, datasets, model, None, cases))
         self.addCleanup(client.close)
         return settings, client
 
     def workspace(self, model, kind="support"):
-        settings, agent = self.agent_client(model, kind)
         seed_client, store, _ = make()
         seed_client.close()
+        settings, agent = self.agent_client(model, kind, store)
         agents = ws_server.AgentClient(settings)
         agents.http.close()
         agents.http = agent
