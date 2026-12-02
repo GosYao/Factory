@@ -1,0 +1,33 @@
+name: Security loop setup
+description: Python venv with the app and security requirements, the pinned scanners, Terraform, and optionally the droid CLI.
+inputs:
+  droid:
+    description: Install the droid CLI (needs FACTORY_API_KEY at run time)
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: "3.12"
+    - name: Python environment
+      shell: bash
+      run: |
+        python -m venv .venv
+        .venv/bin/pip install --quiet --disable-pip-version-check -r app/requirements.txt -r security/requirements.txt
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .tools
+        key: scanners-${{ runner.os }}-${{ hashFiles('security/install_scanners.sh') }}
+    - name: Pinned scanners
+      shell: bash
+      run: security/install_scanners.sh
+    - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      with:
+        terraform_version: 1.13.5
+        terraform_wrapper: false
+    - name: droid CLI
+      if: inputs.droid == 'true'
+      shell: bash
+      # Pinned npm release (published by Factory) instead of piping an installer into a shell.
+      run: npm install --global --no-fund --no-audit droid@1.25.0

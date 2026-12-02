@@ -1,0 +1,18 @@
+# AWS Load Balancer Controller for the drift-lab cluster.
+# Chart eks/aws-load-balancer-controller 3.7.0 (app v3.7.0). The IAM role and
+# Pod Identity association come from infra/terraform (northwind-aws-load-balancer-controller).
+clusterName: drift-lab
+region: ca-central-1
+vpcId: vpc-0b90f603c4af416c0
+replicaCount: 1
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+# Only reconcile IngressClass "alb"; leave Service type LoadBalancer to the in-tree provider.
+enableServiceMutatorWebhook: false

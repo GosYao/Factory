@@ -1,48 +1,75 @@
-# NorthWind Bank agent workspace (design mockup)
+# NorthWind Bank agent workspace
 
-A clickable, static mockup of an internal AI agent console for NorthWind Bank,
-a fictional Canadian bank.
+An internal AI agent console for NorthWind Bank, a fictional Canadian bank.
+This repository holds the original static design mockup (`index.html`) and a
+working application built from it, deployed on Amazon EKS in `ca-central-1`.
+
+**Try it:** https://factory.toastlabs.io. Sign in with the public demo account
+`demo` / `northwind-demo`, or click **Sign in with the demo account**. All
+visitors share the same cases, which reset every hour, and each visitor can ask
+the agents 15 questions a day.
 
 > NorthWind Bank is fictional. All customers, staff, accounts, and amounts are
-> synthetic. No model, cloud account, or banking system is connected. This
-> project is not affiliated with any real bank.
+> synthetic. This project is not affiliated with any real bank.
 
 ![Support agent view](screenshots/01-support-etransfer-en.png)
 
-## Open it
+## The application
 
-Download or clone this repository and open `index.html` in a browser. It is
-one self-contained page with no dependencies and no network calls.
+Staff sign in, pick a case, and an agent answers it with real tool calls
+against DynamoDB and a Claude model on Amazon Bedrock (Canada inference
+profile, so prompts stay in `ca-central-1`/`ca-west-1`).
 
-## What it shows
+- **Workspace** (`app/northwind/workspace`): the UI and API. Signs staff in,
+  stores cases, turns, approvals and the audit trail, and calls the agents. It
+  has no access to customer data or to Bedrock.
+- **Support agent** and **reporting agent** (`app/northwind/agents`): one
+  container image, two deployments, each under its own Kubernetes service
+  account and IAM role (EKS Pod Identity). The support role can read only
+  `customer-orders`; the reporting role can also read `customer-archive`.
+  When the support agent asks for the archive, the denial comes from IAM, and
+  the case is handed off instead.
+- The agents are read-only. A proposed action (cancel an e-Transfer, reissue a
+  card, hand off to Records) waits for a person to approve, decline or hand
+  off, and the decision is recorded in the audit trail.
+- The access panel is a live check: each agent reports the IAM role it is
+  actually running as and probes each dataset, then compares the result with
+  the expected baseline.
+- English and French throughout, with Canadian amount and date formats.
 
-- Two agents: a support agent for front-line staff, and a reporting agent for
-  operations and compliance.
-- Every answer lists its sources and the tools the agent called.
-- A panel shows what each agent can access: tool, workload, service account,
-  IAM role, and datasets.
-- The agents are read-only. An approval hands the request to a human team, and
-  the agent makes no changes.
-- "Access denied" is a normal state. The support agent cannot read the archive
-  dataset, so it refuses and hands the request off.
-- English and French, with Canadian amount and time formats
-  (`$1,250.00 CAD` and `1 250,00 $ CA`).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and
+[docs/RUNBOOK.md](docs/RUNBOOK.md) for deploying, testing, adding a DNS name
+and TLS, and tearing down. [docs/SECURITY.md](docs/SECURITY.md) covers the
+security loop, and [docs/DEMO.md](docs/DEMO.md) is a walkthrough of it.
 
-## What you can click
+### Layout
 
-- Switch between agents and between cases.
-- Approve, Decline, or Hand off. Each one updates the queue status and the
-  audit trail.
-- Copy the draft reply, add a result to the daily summary, or send a flagged
-  pattern to compliance.
-- Switch between EN and FR.
+| Path | Contents |
+| --- | --- |
+| `app/` | Python service code, UI assets, unit tests |
+| `infra/terraform/` | DynamoDB tables, ECR repository, IAM roles, Pod Identity associations |
+| `deploy/k8s/` | Kustomize manifests for the `northwind` namespace |
+| `deploy/helm/` | Values for the AWS Load Balancer Controller |
+| `scripts/` | Seed data, build the image, deploy, live smoke test |
 
-The message box is disabled on purpose, because nothing is connected to a
-model.
+### Run it locally
 
-## Direct links
+Everything runs in one process with in-memory data; only the model call goes
+to Bedrock, using your own AWS credentials.
 
-Add one of these to the end of the page address:
+```sh
+python3.12 -m venv .venv && .venv/bin/pip install -r app/requirements.txt
+cd app && AWS_PROFILE=demo-admin ../.venv/bin/python -m northwind.dev
+# open http://127.0.0.1:8080, sign in as atremblay, mokafor or rsingh / northwind-dev
+```
+
+Unit tests: `cd app && ../.venv/bin/python -m unittest discover -s tests -t .`
+
+## The design mockup
+
+`index.html` is the original clickable mockup. Open it in a browser; it is one
+self-contained page with no dependencies and no network calls. Add one of
+these to the end of the page address to jump to a view:
 
 | Link | View |
 | --- | --- |
@@ -52,8 +79,6 @@ Add one of these to the end of the page address:
 | `#case=late` | Reporting agent, late card orders by branch |
 | `#case=daily&lang=fr` | Reporting agent, daily summary, in French |
 
-## More screenshots
-
 ![Access denied](screenshots/02-support-access-denied-en.png)
 
 ![Reporting agent, late orders](screenshots/03-reporting-late-orders-en.png)
@@ -62,9 +87,10 @@ Add one of these to the end of the page address:
 
 ## Notes
 
-- The access panel is a static illustration, not a live check. Its names come
-  from the [Drift Lab](https://github.com/GosYao/drift-lab) prototype. The
-  `summarize_orders` tool and the reporting workload are design proposals.
-- The mockup treats December 1, 2026 as today.
+- The workload names follow the [Drift Lab](https://github.com/GosYao/drift-lab)
+  prototype, but NorthWind runs as a separate stack (`northwind` namespace,
+  `northwind-*` roles and tables) and does not touch Drift Lab resources.
+- The synthetic data treats December 1, 2026 as the business date
+  (`NW_BUSINESS_DATE`).
 - Interac e-Transfer is a trademark of Interac Corp. It is named here only to
   describe a common Canadian banking request.

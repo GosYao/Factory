@@ -1,0 +1,131 @@
+# Default deny in both directions, then the minimum each tier needs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: northwind
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Every pod: cluster DNS, the node-local Pod Identity agent, and HTTPS to
+# public AWS endpoints (DynamoDB through the gateway endpoint, Bedrock and STS
+# through the NAT gateway). Private ranges are excluded so 443 cannot be used
+# to reach other workloads in the VPC.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aws-and-dns-egress
+  namespace: northwind
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock: {cidr: 169.254.170.23/32}
+      ports:
+        - {protocol: TCP, port: 80}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - {protocol: TCP, port: 443}
+---
+# The ALB lives in the public subnets and sends traffic straight to pod IPs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workspace-from-alb
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: workspace}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 10.84.0.0/24}
+        - ipBlock: {cidr: 10.84.1.0/24}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+# The VPC CNI enforces egress before kube-proxy translates the Service IP, and
+# only adds a Service's ClusterIP to the policy when the peer selector matches
+# that Service's selector exactly. Hence one peer per agent Service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workspace-to-agents
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: workspace}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: support-agent}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: reporting-agent}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents-from-workspace
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {northwind/tier: agent}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: workspace}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+# Agents resolve case scope on the internal listener, never the ALB's port.
+# IAM table access is unchanged.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents-to-workspace
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {northwind/tier: agent}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: workspace}
+      ports:
+        - {protocol: TCP, port: 8081}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workspace-from-agents
+  namespace: northwind
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: workspace}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: support-agent}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: reporting-agent}
+      ports:
+        - {protocol: TCP, port: 8081}

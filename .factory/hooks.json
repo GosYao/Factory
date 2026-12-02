@@ -1,0 +1,13 @@
+{
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "cd \"$(git rev-parse --show-toplevel)\" && .venv/bin/python -m security.verify_fix --stop-hook",
+          "timeout": 900
+        }
+      ]
+    }
+  ]
+}

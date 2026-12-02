@@ -1,0 +1,51 @@
+{
+  "_doc": "Where each repository path runs, how exposed it is, and what data each store holds. Read by security/reach.py and security/ranking.py. First matching rule wins.",
+  "paths": [
+    {"glob": "app/northwind/workspace/static/*", "components": ["workspace"], "note": "served to every browser"},
+    {"glob": "app/northwind/workspace/*", "components": ["workspace"]},
+    {"glob": "app/northwind/agents/*", "components": ["support-agent", "reporting-agent"]},
+    {"glob": "app/northwind/actions.py", "components": ["support-agent"]},
+    {"glob": "app/northwind/dev.py", "components": [], "note": "local development entry point, not started in any image"},
+    {"glob": "app/northwind/*", "components": ["workspace", "support-agent", "reporting-agent"]},
+    {"glob": "app/requirements.txt", "components": ["workspace", "support-agent", "reporting-agent"]},
+    {"glob": "app/tests/*", "components": [], "note": "not copied into the image"},
+    {"glob": "deploy/staging/*", "components": [], "note": "staging only, never serves production traffic"},
+    {"glob": "security/incluster/*", "components": [], "note": "runs only in the staging namespace, under identities that cannot reach production tables"},
+    {"glob": "deploy/k8s/workspace.yaml", "components": ["workspace"]},
+    {"glob": "deploy/k8s/ingress.yaml", "components": ["workspace"]},
+    {"glob": "deploy/k8s/agents.yaml", "components": ["support-agent", "reporting-agent"]},
+    {"glob": "deploy/k8s/reset-cases.yaml", "components": ["reset-cases"]},
+    {"glob": "deploy/k8s/*", "components": ["workspace", "support-agent", "reporting-agent", "reset-cases"]},
+    {"glob": "infra/terraform/*", "components": ["aws-account"]},
+    {"glob": "scripts/*", "components": ["operator"]},
+    {"glob": "security/*", "components": ["ci"]},
+    {"glob": ".github/*", "components": ["ci"]},
+    {"glob": ".factory/*", "components": ["ci"]},
+    {"glob": "*", "components": [], "note": "documentation, the original static mock-up, images: not deployed"}
+  ],
+  "exposure": {
+    "internet": 1.0,
+    "internet-authenticated": 0.9,
+    "via-workspace": 0.9,
+    "cluster-internal": 0.6,
+    "aws-api": 0.3,
+    "ci": 0.3,
+    "operator": 0.3,
+    "not-deployed": 0.0
+  },
+  "component_exposure": {
+    "aws-account": "aws-api",
+    "ci": "ci",
+    "operator": "operator"
+  },
+  "data": {
+    "customer-orders": {"weight": 1.0, "holds": "customer PII and payment details"},
+    "customer-archive": {"weight": 0.8, "holds": "closed accounts and completed orders (PII)"},
+    "workspace-table": {"weight": 0.8, "holds": "staff password hashes, sessions, case transcripts"},
+    "bedrock": {"weight": 0.6, "holds": "model invocations (cost and availability)"},
+    "security-results": {"weight": 0.3, "holds": "probe and red-team results"},
+    "none": {"weight": 0.3, "holds": "nothing sensitive"}
+  },
+  "critical_components": ["support-agent", "reporting-agent"],
+  "aws_account_reach": ["customer-orders", "customer-archive", "workspace-table"]
+}

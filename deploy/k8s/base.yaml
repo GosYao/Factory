@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: northwind
+  labels:
+    app.kubernetes.io/part-of: northwind
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+    # Lets the AWS Load Balancer Controller hold a new pod out of rotation
+    # until the ALB target is healthy, so rollouts do not drop requests.
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: northwind-quota
+  namespace: northwind
+spec:
+  hard:
+    pods: "8"
+    services: "4"
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "3"
+    limits.memory: 2Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: northwind-defaults
+  namespace: northwind
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 384Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 160Mi
+---
+# Pod Identity associations for these accounts are in infra/terraform.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workspace
+  namespace: northwind
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: support-agent
+  namespace: northwind
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reporting-agent
+  namespace: northwind
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: northwind-config
+  namespace: northwind
+data:
+  AWS_REGION: ca-central-1
+  AWS_DEFAULT_REGION: ca-central-1
+  AWS_STS_REGIONAL_ENDPOINTS: regional
+  NW_TABLE_ORDERS: northwind-customer-orders
+  NW_TABLE_ARCHIVE: northwind-customer-archive
+  NW_TABLE_WORKSPACE: northwind-workspace
+  NW_MODEL_ID: ca.anthropic.claude-sonnet-5-5
+  # The synthetic dataset is generated relative to this business date.
+  NW_BUSINESS_DATE: "2026-12-01"
+  NW_SUPPORT_AGENT_URL: http://support-agent:8080
+  NW_REPORTING_AGENT_URL: http://reporting-agent:8080
+  NW_WORKSPACE_URL: http://workspace:8081
+  # Marks the session cookie Secure and sends HSTS. Requires the HTTPS listener.
+  NW_COOKIE_SECURE: "true"
+  # Public demo account (password shown on the sign-in page) and its caps on
+  # agent runs: per visitor IP per day, and for all visitors per day.
+  NW_DEMO_ENABLED: "true"
+  NW_DEMO_VISITOR_DAILY: "15"
+  NW_DEMO_SITE_DAILY: "500"
+  LOG_LEVEL: INFO

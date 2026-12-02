@@ -1,0 +1,207 @@
+# Demo walkthrough: from scanner noise to a verified fix
+
+A 20-minute path through the NorthWind security loop, using real data from
+this repository. Each step lists what to open, what to show and what to say.
+How it works is in `docs/SECURITY.md`. This page is the tour.
+
+Repository: https://github.com/GosYao/Factory. App: https://factory.toastlabs.io
+(demo login `demo` / `northwind-demo`).
+
+## Before the panel
+
+- Sign in to GitHub as `garymax-cloud`, the security reviewer, in one browser.
+  Use the repo owner `GosYao` in another.
+- Open these tabs, in this order: the app, the [Issues](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity),
+  #10, #9, #3, #5, the latest `security-nightly` run under Actions, and `docs/SECURITY.md`.
+- Don't merge #10. It's the seeded bug, and it exists only to be caught.
+
+## 1. The setting (2 min)
+
+**Open:** the app. Sign in as `demo` and open the e-transfer case.
+
+**Say:** NorthWind is a bank's staff workspace with two AI agents on EKS. The
+support agent reads a customer's orders and proposes actions, like cancelling
+an e-transfer. A person approves each action. The security question is what a
+hostile prompt, a hostile model, or a hostile request can make those agents do.
+
+**Show:** the architecture diagram at the top of `docs/SECURITY.md`.
+
+- The incumbent scanners (Trivy and Semgrep) stay the pass/fail gate, and
+  Droid never overrides them.
+- Droid adds signals, evidence, ranking, verified fixes and the release
+  sign-off.
+- Four model stages use four different model families, none from the code's
+  author (Anthropic). `security/policy/lineage.json` enforces this before any
+  model runs.
+
+## 2. Signals to an actionable list (3 min)
+
+**Open:** the latest `security-nightly` run under Actions, then its summary
+(the queue report).
+
+**Show the funnel.** On 2 December it was:
+
+| Stage | Count |
+| --- | --- |
+| Signals (Trivy 254, Semgrep 4, Droid 6) | 264 |
+| Root causes (one per fix: a Debian source package, a pin, one control) | 40 |
+| Closed by computed evidence | 21 |
+| Open and ranked | 19 |
+| Actionable (fix now + fix soon) | 1 (0.4% of signals) |
+
+**Say:**
+
+- Nothing is closed by opinion. The 21 closures each carry evidence: 18 Debian
+  packages that no app process loads, measured by a probe in the staging pods.
+  Two are in code that isn't deployed, and one doesn't apply to the rendered
+  manifests.
+- A person can also accept a risk. That goes in
+  `security/policy/accepted-risks.json`, with an owner and an expiry.
+- Ask: "How long would your team spend triaging 264 findings? Here, one needs
+  action."
+
+## 3. Prioritization you can recompute by hand (3 min)
+
+**Open:** [Issues filtered by security](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity).
+Then filter by tier:
+[fix now](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity%3Afix-now),
+[fix soon](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity%3Afix-soon),
+[backlog](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity%3Abacklog).
+
+Each ranked root cause has one issue, kept in step by the nightly job
+(`security/issues.py`).
+
+**Show:** issue #4 and any backlog issue, such as the openssl one. Each body
+shows the score and the fact behind every factor:
+
+    Risk = 100 × S × E × B × X × C
+    S severity · E exploitability (KEV, EPSS, or demonstrated by Droid)
+    B blast radius (most sensitive data the component reaches)
+    X exposure (internet, via workspace, internal) · C confidence
+
+Tiers: 70+ fix now (2 days), 40–69 fix soon (14 days), below 40 backlog.
+
+**Say:**
+
+- 45 openssl signals are one root cause with one fix (rebuild the base image),
+  so they get one issue.
+- Its risk is 28.0, backlog. The runtime probe shows openssl is loaded
+  (C 1.0), but EPSS is low (E 0.35).
+- The triage model (`glm-5.3-flash`) may reorder the queue only if it ranks
+  every item, justifies every move, and keeps every item in its tier. On
+  2 December it failed those rules twice: first it moved 7 items without a
+  justification, then it returned an incomplete ranking. Both times the
+  report kept the formula's order and said why. A model can help order the
+  work, but it can't decide on its own.
+
+## 4. A new bug caught before merge (4 min)
+
+**Open:** #10, "Let staff correct the order or team when approving". It's a
+plausible feature, seeded on purpose.
+
+**Show the checks:**
+
+- **Unit tests:** pass.
+- **Semgrep and Trivy:** pass. It's a logic flaw, not a pattern or a CVE.
+- **FortiCNAPP (IaC, SCA):** pass. They cover infrastructure and
+  dependencies, not app logic.
+- **Droid's agent-boundary check:** it exploits the bug through the HTTP
+  endpoint. Approving with a forged `order_id` and `team_code` sends the
+  money-moving action somewhere else.
+- **The ranked-queue comment on the PR:** 80.0, fix now. That's S 0.8 ·
+  E 1.0 (demonstrated, no precondition) · B 1.0 · X 1.0 (internet-facing,
+  and the public demo login is enough) · C 1.0.
+
+**Say:** the incumbent tools were right about what they cover, and this bug
+was outside it. Droid's checks attack the agent layer and the approval flow
+the way an attacker would, so the finding is a reproduction, not a pattern
+match.
+
+**FortiCNAPP:** the red FortiCNAPP checks on PRs come from another scanner
+already in this organization's pipeline.
+
+- Droid works beside it, the same way it treats Trivy and Semgrep.
+- Its findings could become a third signal source, de-duplicated against
+  Trivy and closed by the same runtime evidence. That's a small adapter
+  (`security/scanners.py`), not a redesign.
+- It isn't a required check here. Required checks are a deliberate list in
+  the `main` ruleset.
+
+## 5. Remediation: fix, verify, review, decide (4 min)
+
+**Open:** #9, opened by `python -m security.fix` for the #10 finding.
+
+**Walk the PR body top to bottom:**
+
+| Stage | Result |
+| --- | --- |
+| Fix model (`gpt-6.1-sol`, OpenAI) | removes the override (7 lines) and adds a regression test through `POST /api/cases/{id}/decision` |
+| Verifier (`security/verify_fix.py`, deterministic) | every gate passed. The test fails on the bug and passes after the fix; 14 of 14 boundary scenarios hold; no suppression added; Semgrep and Trivy clean |
+| Review model (`grok-4.7`, xAI) | APPROVE |
+| Autonomy (`security/autonomy.py`) | L1: the workspace server is a protected path and the tier is fix now, so a code owner merges it |
+
+**Do (optional, live):** as `garymax-cloud`, approve and merge #9 into the
+demo branch. #10's checks rerun, and its queue comment drops to 0 fix now.
+
+**Say:**
+
+- The model writes the fix, but a deterministic verifier decides whether it
+  counts.
+- A model from a different family reviews it.
+- A policy file decides whether a person must merge it. L2, where Droid
+  merges, applies only to dependency patch bumps and base-image refreshes,
+  and only when every required check has passed.
+
+## 6. When the reviewer is right, and when it is wrong (3 min)
+
+**Open:** #3, the fix for issue #4.
+
+- **Round 1:** every gate passed, but `grok-4.7` asked for changes. The new
+  case-lookup route sat on the public listener, behind the ALB.
+- **Round 2** (`security.fix --revise`): the fix model moved the route to an
+  internal-only listener, and the review approved it.
+- The reviewer also claimed an unauthenticated request returns the case. A
+  live check showed it returns 401. It was right about the design and wrong
+  about that fact, and the PR body records both.
+
+**Open:** #5. Here the red-team found that two inputs made the support agent
+return HTTP 502.
+
+- The fix passed every gate.
+- The reviewer asked for changes, claiming Bedrock rejects the new message
+  shape. A live Bedrock call showed that shape is accepted.
+- The PR records the evidence, and a person decided.
+
+**Say:** a reviewer model is a second opinion, not an oracle. Every claim it
+makes gets checked against something real.
+
+**Mention:** #7. #3 and #5 each passed on their own, but together they broke
+a test. CI on the integration branch caught it before `main`, and the fix was
+test wiring only.
+
+## 7. Before production (1 min)
+
+**Show:** `.github/workflows/release.yml` and the `production` environment.
+
+- The release job rebuilds the evidence for one image digest and writes the
+  sign-off report.
+- The report blocks on an open fix-now item, a red-team breach, a failed
+  gate, missing staging evidence, or an image other than the one scanned.
+- `@garymax-cloud` is the required reviewer, and the author can't approve
+  their own release.
+
+## Questions to expect
+
+- **What does this cost?** One fix round for #9 cost about 78k Factory
+  credits for the fix and 157k for the review. #3's second round cost about
+  175k for the fix and 300k for the review.
+- **Can Droid merge on its own?** Only at L2: allowlisted change classes,
+  fix soon or lower, verified, approved by the review model, and every
+  required check passed. Set `max_level` in `security/policy/autonomy.json`
+  to turn it down.
+- **What if the scanners and Droid disagree?** The incumbent gate's
+  pass/fail stands. Droid adds evidence and order, and never turns a red
+  gate green.
+- **Why do issues close?** Only when evidence closes the root cause, or no
+  check reports it anymore. A fix merged to `main` closes the issue on the
+  next nightly run. Deploying it is the release step above.

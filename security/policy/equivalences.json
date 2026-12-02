@@ -1,0 +1,16 @@
+{
+  "_doc": "Scanner rules that describe the same control. Signals with the same control in the same scope are one root cause, whichever tool reported them.",
+  "controls": {
+    "aws.dynamodb.customer-managed-key": [
+      "trivy:AWS-0025",
+      "semgrep:terraform.aws.security.aws-dynamodb-table-unencrypted.aws-dynamodb-table-unencrypted"
+    ],
+    "aws.ecr.customer-managed-key": ["trivy:AWS-0033"],
+    "k8s.image-pinned": ["trivy:KSV-0013", "trivy:KSV-0125"]
+  },
+  "scope": {
+    "misconfig": "directory",
+    "code": "file",
+    "secret": "file"
+  }
+}

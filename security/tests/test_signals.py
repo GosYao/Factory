@@ -1,0 +1,143 @@
+"""Signals, grouping and evidence: the deterministic half of the queue."""
+import json
+import shutil
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from security import correlate, findings, reach
+from security.correlate import ACCEPTED, DISPROVED, OPEN
+from security.findings import Signal
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def vuln(cve, pkg, src, severity="HIGH", fixed=""):
+    return Signal(source="trivy", rule=cve, severity=severity, kind="vuln-os", title=cve, package=pkg,
+                  installed="1.0", fixed=fixed, source_package=src, origin="image:sha256:x")
+
+
+def graph(images_pinned=True):
+    g = reach.Graph()
+    g.workloads = {"workspace": reach.Workload("workspace", "Deployment", "workspace", {}, ["x@sha256:1"])}
+    g.internet = ["workspace"]
+    g.edge_controls = {"waf": True, "tls": True, "images_pinned": images_pinned}
+    g.direct_data = {"workspace": ["workspace-table"]}
+    return g
+
+
+class Fingerprint(unittest.TestCase):
+    def test_line_moves_keep_the_id(self):
+        a = Signal(source="semgrep", rule="r", severity="HIGH", kind="code", title="t", path="app/x.py", line=3)
+        b = Signal(source="semgrep", rule="r", severity="HIGH", kind="code", title="t", path="app/x.py", line=90)
+        self.assertEqual(a.id, b.id)
+
+    def test_same_cve_in_two_targets_is_one_signal(self):
+        a = Signal(source="trivy", rule="CVE-1", severity="HIGH", kind="vuln-lang", title="t", package="Jinja2",
+                   path="app/requirements.txt")
+        b = Signal(source="trivy", rule="CVE-1", severity="HIGH", kind="vuln-lang", title="t", package="jinja2",
+                   origin="image:sha256:x")
+        self.assertEqual(a.id, b.id)
+
+    def test_unknown_kind_is_rejected(self):
+        with self.assertRaises(ValueError):
+            Signal(source="droid", rule="r", severity="HIGH", kind="opinion", title="t")
+
+    def test_trivy_source_package_comes_from_the_package_list(self):
+        payload = {"Results": [{"Target": "img", "Class": "os-pkgs",
+                                "Packages": [{"ID": "libssl3t64@3", "Identifier": {"UID": "u1"}, "SrcName": "openssl"}],
+                                "Vulnerabilities": [{"VulnerabilityID": "CVE-9", "PkgName": "libssl3t64",
+                                                     "PkgIdentifier": {"UID": "u1"}, "Severity": "HIGH"}]}]}
+        [s] = findings.from_trivy(payload, origin="image:sha256:x")
+        self.assertEqual(s.source_package, "openssl")
+
+
+class Grouping(unittest.TestCase):
+    def test_one_root_cause_per_debian_source_package(self):
+        signals = [vuln("CVE-1", "libssl3t64", "openssl"), vuln("CVE-1", "openssl", "openssl"),
+                   vuln("CVE-2", "libc6", "glibc")]
+        causes = correlate.group(signals, graph())
+        self.assertEqual(sorted(c.control for c in causes), ["debian:glibc", "debian:openssl"])
+
+    def test_trivy_and_semgrep_on_one_control_in_one_directory_are_one_cause(self):
+        t = Signal(source="trivy", rule="AWS-0025", severity="HIGH", kind="misconfig", title="t",
+                   path="infra/terraform/modules/environment/main.tf", line=1)
+        s = Signal(source="semgrep", severity="MEDIUM", kind="misconfig", title="t",
+                   rule="terraform.aws.security.aws-dynamodb-table-unencrypted.aws-dynamodb-table-unencrypted",
+                   path="infra/terraform/modules/environment/main.tf", line=9)
+        [cause] = correlate.group([t, s], graph())
+        self.assertEqual(cause.sources, ["semgrep", "trivy"])
+        self.assertEqual(cause.severity, "HIGH")
+
+
+class Evidence(unittest.TestCase):
+    def run_evidence(self, signals, runtime=None, g=None, today=date(2026, 12, 2)):
+        g = g or graph()
+        causes = correlate.group(signals, g)
+        correlate.apply_evidence(causes, g, runtime, today=today)
+        return causes
+
+    def test_path_in_no_image_is_not_deployed(self):
+        s = Signal(source="semgrep", rule="r", severity="HIGH", kind="code", title="t", path="app/tests/test_x.py")
+        [c] = self.run_evidence([s])
+        self.assertEqual(c.status, DISPROVED)
+        self.assertIn("not deployed", c.reason)
+
+    def test_latest_tag_is_disproved_only_when_rendered_images_are_pinned(self):
+        s = Signal(source="trivy", rule="KSV-0013", severity="MEDIUM", kind="misconfig", title="t",
+                   path="deploy/k8s/workspace.yaml")
+        self.assertEqual(self.run_evidence([s])[0].status, DISPROVED)
+        self.assertEqual(self.run_evidence([s], g=graph(images_pinned=False))[0].status, OPEN)
+
+    def test_os_package_not_loaded_is_disproved_with_a_probe_and_open_without(self):
+        s = vuln("CVE-3", "bsdutils", "util-linux")
+        self.assertEqual(self.run_evidence([s])[0].status, OPEN)
+        probe = {"loaded_os_packages": ["libc6", "libssl3t64"], "imported_python_dists": [], "note": "probe"}
+        [c] = self.run_evidence([s], runtime=probe)
+        self.assertEqual(c.status, DISPROVED)
+        self.assertIn("not loaded at runtime", c.reason)
+
+    def test_os_package_loaded_stays_open_with_the_fact(self):
+        probe = {"loaded_os_packages": ["libssl3t64"], "imported_python_dists": []}
+        [c] = self.run_evidence([vuln("CVE-4", "libssl3t64", "openssl")], runtime=probe)
+        self.assertEqual(c.status, OPEN)
+        self.assertTrue(any(f.startswith("loaded by") for f in c.facts))
+
+    def test_app_that_spawns_processes_never_gets_not_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app" / "northwind").mkdir(parents=True)
+            (root / "app" / "northwind" / "x.py").write_text("import subprocess\n")
+            g = graph()
+            causes = correlate.group([vuln("CVE-5", "bsdutils", "util-linux")], g)
+            correlate.apply_evidence(causes, g, {"loaded_os_packages": []}, root=root)
+            self.assertEqual(causes[0].status, OPEN)
+
+    def test_accepted_risk_applies_until_it_expires(self):
+        s = Signal(source="droid", rule="demo-credentials-published", severity="MEDIUM", kind="secret",
+                   title="t", path="app/northwind/synthetic.py")
+        self.assertEqual(self.run_evidence([s])[0].status, ACCEPTED)
+        self.assertEqual(self.run_evidence([s], today=date(2027, 4, 1))[0].status, OPEN)
+
+
+class ReachGraph(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("kubectl"):
+            raise unittest.SkipTest("kubectl is needed to render the manifests")
+        cls.g = reach.build(ROOT)
+
+    def test_only_the_workspace_is_internet_facing(self):
+        self.assertEqual(self.g.internet, ["workspace"])
+
+    def test_support_agent_cannot_reach_the_archive(self):
+        self.assertNotIn("customer-archive", self.g.direct_data["support-agent"])
+        self.assertIn("customer-archive", self.g.direct_data["reporting-agent"])
+
+    def test_nothing_is_unmodelled(self):
+        self.assertEqual(self.g.unknown, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

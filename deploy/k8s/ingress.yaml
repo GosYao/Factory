@@ -1,0 +1,41 @@
+# Internet-facing ALB, open to everyone for the public demo. AWS WAF limits
+# request rates per IP; the app caps demo agent runs per visitor and per day.
+# To restrict access again, list source addresses in inbound-cidrs.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: workspace
+  namespace: northwind
+  labels: {app.kubernetes.io/name: workspace, app.kubernetes.io/part-of: northwind}
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: northwind-workspace
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/ip-address-type: ipv4
+    alb.ingress.kubernetes.io/inbound-cidrs: 0.0.0.0/0
+    alb.ingress.kubernetes.io/wafv2-acl-arn: arn:aws:wafv2:ca-central-1:116933114817:regional/webacl/northwind-workspace/1880b769-8468-486b-98a3-9451a1dd6591
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ca-central-1:116933114817:certificate/4a8a1cfa-ab3d-40d5-bf89-387d7e79b3c8
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/success-codes: "200"
+    # Agent runs can take up to 110 s; uvicorn keep-alive (130 s) stays above this.
+    alb.ingress.kubernetes.io/load-balancer-attributes: >-
+      idle_timeout.timeout_seconds=120,routing.http.drop_invalid_header_fields.enabled=true,routing.http.desync_mitigation_mode=strictest
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+    alb.ingress.kubernetes.io/tags: Project=northwind,ManagedBy=aws-load-balancer-controller
+spec:
+  ingressClassName: alb
+  rules:
+    - host: factory.toastlabs.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: workspace
+                port: {name: http}

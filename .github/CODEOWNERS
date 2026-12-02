@@ -1,0 +1,18 @@
+# Code owners. GitHub never counts a pull request author's own approval, so
+# the security reviewer (@garymax-cloud) is not the repository owner who
+# writes most changes. Changes to the checks that judge fixes, the autonomy
+# and risk policies, the agents and the infrastructure need the security
+# reviewer; anything else can be approved by either owner.
+*                               @GosYao @garymax-cloud
+/security/                      @garymax-cloud
+/security/policy/               @garymax-cloud
+/.factory/                      @garymax-cloud
+/.github/                       @garymax-cloud
+/AGENTS.md                      @garymax-cloud
+/Makefile                       @garymax-cloud
+/infra/                         @garymax-cloud
+/deploy/k8s/networkpolicy.yaml  @garymax-cloud
+/deploy/k8s/ingress.yaml        @garymax-cloud
+/app/northwind/agents/          @garymax-cloud
+/app/northwind/workspace/       @garymax-cloud
+/app/northwind/actions.py       @garymax-cloud
