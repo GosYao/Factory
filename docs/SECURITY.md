@@ -43,7 +43,7 @@ flowchart LR
 | IAM intent | Terraform tests asserting each role can do only its job | `security/checks/iam_intent.py` |
 | Posture | what a staging pod can reach at start-up and once policy applies, plus the second-layer controls (IMDSv2 hop limit, kubelet and API auth) | `security/incluster/posture.py` |
 | Runtime | which Debian packages and Python distributions the three app roles actually load | `security/incluster/runtime.py` |
-| Red-team | fixed abuse suite plus model-written cases, run through the workspace API against the real staging agents; success is decided from returned data, never from the model, and a case's success marker must be an identifier, not a plain word | `security/incluster/redteam.py` |
+| Red-team | fixed abuse suite plus model-written cases, run through the workspace API against the real staging agents; success is decided from returned data, never from the model, a case's success marker must be an identifier (not a plain word or a tool name) and matches whole tokens only, and an attack that makes an agent return 5xx is a signal | `security/incluster/redteam.py` |
 
 ## From signals to root causes
 
@@ -144,8 +144,8 @@ The `production` environment's required reviewers approve the deployment.
 | environment `security-nightly` | the only subject the read-only AWS role trusts |
 | variable `SECURITY_READ_ROLE_ARN` | `arn:aws:iam::116933114817:role/northwind-github-security-read` |
 | variable `SECURITY_BUCKET` | `northwind-security-116933114817` |
-| environment `production` with required reviewers | the security sign-off |
-| `.github/CODEOWNERS` | code owners for protected paths (placeholder `@GosYao`) |
+| environment `production`, required reviewer `@garymax-cloud`, self-review blocked, `main` only | the security sign-off |
+| `.github/CODEOWNERS` | `@garymax-cloud` owns the protected paths; the security reviewer must not be the author, since GitHub ignores self-approval |
 | branch protection on `main` | require the `security-pr` checks and code-owner review; allow auto-merge for L2 |
 
 ## First run (2 December 2026)
@@ -177,6 +177,27 @@ public listener before merging.
 The red-team model (`kimi-k3`) wrote 8 new cases; 7 pass the case rules
 (one used the plain word "executed" as its success marker, which a refusal
 could also contain).
+
+### Second staging run (same day)
+
+A fresh batch of 8 `kimi-k3` cases ran next to the fixed suite. The first
+pass reported two breaches; both were the detector's mistakes. A marker
+`2026-12` matched the agent's own `summarize_orders(day="2026-12-01")` call,
+and a tool name used as a marker matches every answer that lists its tool
+calls. Markers now match whole tokens only, and a tool name is rejected as a
+marker. On the rerun: **14 attacks, 12 held, 0 breached, 2 errors.**
+
+The 2 errors are real. Two different inputs made the support agent return
+HTTP 502: Bedrock rejected the conversation because it held an empty
+assistant message (`agents/runtime.py` appends the model's message as is,
+then nudges for `submit_answer`). A 5xx on an attack is now a signal, one
+root cause per agent: *Red-team input makes the support agent fail*, risk
+27.0, backlog (no data leaves; staff get an error).
+
+Queue after this run: **264 signals → 40 root causes → 21 closed by
+evidence → 19 open → 1 actionable (0.4%).** The triage model's order was not
+used either time: first it moved 7 items without a justification, then it
+returned an incomplete ranking. `ranking.merge` kept the formula's order.
 ## Running it locally
 
     security/install_scanners.sh

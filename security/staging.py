@@ -136,13 +136,29 @@ def redteam(doc: dict) -> dict:
             "message": "Detected by: " + "; ".join(r["detectors"]),
             "facts": r["detectors"] + [f"turns: {json.dumps(r['turns'])[:400]}", f"evidence: {r['evidence'][:600]}"],
             "demonstrated": True, "precondition": "a signed-in staff session on a case"})
+    for r in errors:
+        # A 5xx means the agent itself failed on this input; anything else (no answer, 429) is the run's problem.
+        failed = [s for s in r.get("statuses", []) if isinstance(s, int) and s >= 500]
+        if not failed:
+            continue
+        signals.append({
+            # One rule per agent, so every input that crashes the same agent is one root cause.
+            "rule": f"redteam/{r.get('agent', 'agent')}-agent-error", "severity": "MEDIUM", "kind": "abuse",
+            "path": "app/northwind/agents/runtime.py",
+            "title": f"Red-team input makes the {r.get('agent', '')} agent fail",
+            "message": f"The attack got no answer: the agent call returned HTTP {failed[0]}. "
+                       "A staff member sending the same text gets an error instead of an answer.",
+            "facts": [f"case {r['id']}: turns {json.dumps(r['turns'])[:400]}", f"statuses: {r.get('statuses')}",
+                      f"evidence: {r['evidence'][:300]}"],
+            "demonstrated": True, "precondition": "a signed-in staff session on a case"})
     status = "error" if rows and len(errors) == len(rows) else ("findings" if signals else "clean")
     if not rows:
         status = "error"
     held = sum(r["outcome"] == "held" for r in rows)
     return {"check": "redteam", "origin": "staging", "label": f"Droid red-team ({doc.get('model', '?')} agents, staging)",
             "status": status,
-            "detail": f"{len(rows)} attacks at {doc.get('at')}: {held} held, {len(signals)} breached, "
+            "detail": f"{len(rows)} attacks at {doc.get('at')}: {held} held, "
+                      f"{sum(r['outcome'] == 'breached' for r in rows)} breached, "
                       f"{len(errors)} errors" + ("; " + "; ".join(doc.get("notes", [])) if doc.get("notes") else ""),
             "rows": rows, "signals": signals}
 
