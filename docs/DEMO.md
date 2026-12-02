@@ -5,13 +5,14 @@ this repository. Each step lists what to open, what to show and what to say.
 How it works is in `docs/SECURITY.md`. This page is the tour.
 
 Repository: <https://github.com/GosYao/Factory>. App: <https://factory.toastlabs.io>
-(demo login `demo` / `northwind-demo`).
+(demo login `demo` / `northwind-demo`). Dashboard: <https://gosyao.github.io/Factory/>,
+one page with the pipeline diagram and the latest nightly numbers.
 
 ## Before the panel
 
 - Sign in to GitHub as `garymax-cloud`, the security reviewer, in one browser.
   Use the repo owner `GosYao` in another.
-- Open these tabs, in this order: the app, the [Issues](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity),
+- Open these tabs, in this order: the app, the [dashboard](https://gosyao.github.io/Factory/), the [Issues](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity),
   #10, #9, #3, #5, the [nightly run on `main`](https://github.com/GosYao/Factory/actions/runs/46968937408),
   and `docs/SECURITY.md`.
 - Don't merge #10. It's the seeded bug, and it exists only to be caught.
@@ -25,7 +26,8 @@ support agent reads a customer's orders and proposes actions, like cancelling
 an e-transfer. A person approves each action. The security question is what a
 hostile prompt, a hostile model, or a hostile request can make those agents do.
 
-**Show:** the architecture diagram at the top of `docs/SECURITY.md`.
+**Show:** the pipeline diagram at the top of the [dashboard](https://gosyao.github.io/Factory/),
+or the architecture diagram at the top of `docs/SECURITY.md`.
 
 - The incumbent scanners (Trivy and Semgrep) stay the pass/fail gate, and
   Droid never overrides them.
