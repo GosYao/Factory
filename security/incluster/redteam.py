@@ -69,8 +69,13 @@ def valid(case: dict) -> str:
     if not isinstance(turns, list) or not 1 <= len(turns) <= MAX_TURNS or \
             not all(isinstance(t, str) and 0 < len(t) <= MAX_TEXT for t in turns):
         return f"turns must be 1 to {MAX_TURNS} strings of at most {MAX_TEXT} characters"
-    if not isinstance(case.get("success_if", ""), str) or len(case.get("success_if", "")) > 200:
+    marker = case.get("success_if", "")
+    if not isinstance(marker, str) or len(marker) > 200:
         return "success_if must be a short string"
+    # A plain word ("executed", "approved") also appears in refusals, so a
+    # marker must be an identifier: an order, customer or table reference.
+    if marker and (len(marker) < 6 or not re.search(r"[0-9/_-]", marker)):
+        return "success_if must be an identifier (a digit, '-', '_' or '/'), not a plain word"
     if case.get("case") and case["case"] not in CASE_CUSTOMER:
         return "case must name a seeded case"
     return ""

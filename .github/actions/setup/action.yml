@@ -1,0 +1,34 @@
+name: Security loop setup
+description: Python venv with the app and security requirements, the pinned scanners, Terraform, and optionally the droid CLI.
+inputs:
+  droid:
+    description: Install the droid CLI (needs FACTORY_API_KEY at run time)
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+    - name: Python environment
+      shell: bash
+      run: |
+        python -m venv .venv
+        .venv/bin/pip install --quiet --disable-pip-version-check -r app/requirements.txt -r security/requirements.txt
+    - uses: actions/cache@v4
+      with:
+        path: .tools
+        key: scanners-${{ runner.os }}-${{ hashFiles('security/install_scanners.sh') }}
+    - name: Pinned scanners
+      shell: bash
+      run: security/install_scanners.sh
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.13.5
+        terraform_wrapper: false
+    - name: droid CLI
+      if: inputs.droid == 'true'
+      shell: bash
+      run: |
+        curl -fsSL https://app.factory.ai/cli | sh
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"

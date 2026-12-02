@@ -1,0 +1,90 @@
+# Every pull request: the incumbent gate decides pass/fail; Droid adds its own
+# checks, the ranked queue for this change, and, on fix/ branches, the
+# verified-fix gates. The queue comment is evidence for the reviewer.
+name: security-pr
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: security-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: incumbent gate (semgrep, trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: make gate
+
+  droid-checks:
+    name: droid checks (agent boundary, IAM intent, lineage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: make test
+      - run: .venv/bin/python -m security.droid
+      - run: make checks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: droid-checks
+          path: .security/out/droid-*.json
+
+  queue:
+    name: ranked queue for this change
+    runs-on: ubuntu-latest
+    needs: droid-checks
+    # Forks get no secrets; the queue then runs without the triage model.
+    env:
+      FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          droid: ${{ env.FACTORY_API_KEY != '' }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: droid-checks
+          path: .security/out
+      - run: make signals
+      - name: Queue (tree only; the nightly job adds the deployed image and staging evidence)
+        run: |
+          model=""; [ -n "$FACTORY_API_KEY" ] || model="--no-model"
+          .venv/bin/python -m security.pipeline --scan-dir .security/out --tree-only $model
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "<!-- northwind-security-queue -->"; cat .security/queue/report.md; } > comment.md
+          cat .security/queue/report.md >> "$GITHUB_STEP_SUMMARY"
+          id=$(gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" \
+               --jq '[.[] | select(.body | startswith("<!-- northwind-security-queue -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@comment.md >/dev/null
+          else
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file comment.md
+          fi
+
+  verify-fix:
+    name: verify-fix (fix/ branches)
+    if: startsWith(github.head_ref, 'fix/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Gates against the base branch
+        run: |
+          target=$(git log --format=%b "${{ github.event.pull_request.base.sha }}..HEAD" | grep -o 'agent-boundary/[a-z0-9-]*' | head -1 || true)
+          .venv/bin/python -m security.verify_fix --base "${{ github.event.pull_request.base.sha }}" \
+            --target "$target" --report verify.md
+      - if: always()
+        run: cat verify.md >> "$GITHUB_STEP_SUMMARY" || true
