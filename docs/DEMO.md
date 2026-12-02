@@ -103,6 +103,8 @@ plausible feature, seeded on purpose.
 
 - **Unit tests:** pass.
 - **Semgrep and Trivy:** pass. It's a logic flaw, not a pattern or a CVE.
+- **FortiCNAPP (IaC, SCA):** pass. They cover infrastructure and
+  dependencies, not app logic.
 - **Droid's agent-boundary check:** it exploits the bug through the HTTP
   endpoint. Approving with a forged `order_id` and `team_code` sends the
   money-moving action somewhere else.
