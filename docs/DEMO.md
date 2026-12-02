@@ -4,7 +4,7 @@ A 20-minute path through the NorthWind security loop, using real data from
 this repository. Each step lists what to open, what to show and what to say.
 How it works is in `docs/SECURITY.md`. This page is the tour.
 
-Repository: https://github.com/GosYao/Factory. App: https://factory.toastlabs.io
+Repository: <https://github.com/GosYao/Factory>. App: <https://factory.toastlabs.io>
 (demo login `demo` / `northwind-demo`).
 
 ## Before the panel
@@ -12,7 +12,8 @@ Repository: https://github.com/GosYao/Factory. App: https://factory.toastlabs.io
 - Sign in to GitHub as `garymax-cloud`, the security reviewer, in one browser.
   Use the repo owner `GosYao` in another.
 - Open these tabs, in this order: the app, the [Issues](https://github.com/GosYao/Factory/issues?q=is%3Aissue+label%3Asecurity),
-  #10, #9, #3, #5, the latest `security-nightly` run under Actions, and `docs/SECURITY.md`.
+  #10, #9, #3, #5, the [nightly run on `main`](https://github.com/GosYao/Factory/actions/runs/46968937408),
+  and `docs/SECURITY.md`.
 - Don't merge #10. It's the seeded bug, and it exists only to be caught.
 
 ## 1. The setting (2 min)
@@ -36,20 +37,23 @@ hostile prompt, a hostile model, or a hostile request can make those agents do.
 
 ## 2. Signals to an actionable list (3 min)
 
-**Open:** the latest `security-nightly` run under Actions, then its summary
-(the queue report).
+**Open:** the [nightly run on `main`](https://github.com/GosYao/Factory/actions/runs/46968937408)
+and scroll to its summary (the queue report).
 
-**Show the funnel.** On 2 December it was:
+**Show the funnel**, before and after the fixes merged:
 
-| Stage | Count |
-| --- | --- |
-| Signals (Trivy 254, Semgrep 4, Droid 6) | 264 |
-| Root causes (one per fix: a Debian source package, a pin, one control) | 40 |
-| Closed by computed evidence | 21 |
-| Open and ranked | 19 |
-| Actionable (fix now + fix soon) | 1 (0.4% of signals) |
+| Stage | First run, 2 Dec | Nightly on `main` after #3 and #5 |
+| --- | --- | --- |
+| Signals | 264 (Trivy 254, Semgrep 4, Droid 6) | 264 (Trivy 255, Semgrep 4, Droid 5) |
+| Root causes (one per fix: a Debian source package, a pin, one control) | 40 | 39 |
+| Closed by computed evidence | 21 | 21 |
+| Open and ranked | 19 | 18 |
+| Actionable (fix now + fix soon) | 1, issue #4 (0.4% of signals) | 0 |
 
 **Say:**
+
+- The one actionable item was fixed by #3. On the next nightly run, no Droid
+  check reported it anymore, so the queue closed issue #4 on its own.
 
 - Nothing is closed by opinion. The 21 closures each carry evidence: 18 Debian
   packages that no app process loads, measured by a probe in the staging pods.
@@ -57,8 +61,8 @@ hostile prompt, a hostile model, or a hostile request can make those agents do.
   manifests.
 - A person can also accept a risk. That goes in
   `security/policy/accepted-risks.json`, with an owner and an expiry.
-- Ask: "How long would your team spend triaging 264 findings? Here, one needs
-  action."
+- Ask: "How long would your team spend triaging 264 findings? Here, one needed
+  action, and it is already fixed."
 
 ## 3. Prioritization you can recompute by hand (3 min)
 
@@ -71,8 +75,11 @@ Then filter by tier:
 Each ranked root cause has one issue, kept in step by the nightly job
 (`security/issues.py`).
 
-**Show:** issue #4 and any backlog issue, such as the openssl one. Each body
-shows the score and the fact behind every factor:
+On `main`, fix now and fix soon are empty: #4 is closed, and #11–#28 are
+the backlog. #10 shows what a fix-now item looks like.
+
+**Show:** issue #4 (closed by the queue, with its reason) and #15 (openssl).
+Each body shows the score and the fact behind every factor:
 
     Risk = 100 × S × E × B × X × C
     S severity · E exploitability (KEV, EPSS, or demonstrated by Droid)
@@ -91,8 +98,13 @@ Tiers: 70+ fix now (2 days), 40–69 fix soon (14 days), below 40 backlog.
   every item, justifies every move, and keeps every item in its tier. On
   2 December it failed those rules twice: first it moved 7 items without a
   justification, then it returned an incomplete ranking. Both times the
-  report kept the formula's order and said why. A model can help order the
-  work, but it can't decide on its own.
+  report kept the formula's order and said why.
+- On the nightly run on `main`, its order passed the rules and was used.
+  Show "Model departures" in the report. It grouped items by fix: one
+  NetworkPolicy change closes the three egress findings, and one base-image
+  rebuild closes six Debian packages. The formula ranks risk, and the model
+  turns that into an efficient work order. A model can help order the work,
+  but it can't decide on its own.
 
 ## 4. A new bug caught before merge (4 min)
 
@@ -171,6 +183,10 @@ return HTTP 502.
 - The reviewer asked for changes, claiming Bedrock rejects the new message
   shape. A live Bedrock call showed that shape is accepted.
 - The PR records the evidence, and a person decided.
+- Issue #20 (*Red-team input makes the support agent fail*) is still open.
+  The fix is on `main`, but staging still runs the image from before it, and
+  this signal comes from the staging red-team run. It closes after the next
+  staging deploy and red-team run.
 
 **Say:** a reviewer model is a second opinion, not an oracle. Every claim it
 makes gets checked against something real.
@@ -203,5 +219,10 @@ test wiring only.
   pass/fail stands. Droid adds evidence and order, and never turns a red
   gate green.
 - **Why do issues close?** Only when evidence closes the root cause, or no
-  check reports it anymore. A fix merged to `main` closes the issue on the
-  next nightly run. Deploying it is the release step above.
+  check reports it anymore. A fix to code that Droid checks in the tree
+  closes its issue on the next nightly run after it merges, as #4 did. A
+  finding from staging (#20) closes once staging runs the fix.
+- **Is production fixed, then?** Not until a release. Production still runs
+  the image deployed before #3 and #5 merged. Shipping them is the
+  release step: `release.yml`, the sign-off report, then `@garymax-cloud`'s
+  approval on the `production` environment.
