@@ -64,7 +64,9 @@ class RootCause:
                 "paths": self.paths, "fix": self.fix, "status": self.status, "reason": self.reason,
                 "facts": self.facts, "score": self.score,
                 "signals": [{"id": s.id, "source": s.source, "rule": s.rule, "severity": s.severity,
-                             "location": s.location, "title": s.title} for s in self.signals]}
+                             "location": s.location, "title": s.title, "message": s.message, "facts": s.facts,
+                             "demonstrated": s.demonstrated, "precondition": s.precondition}
+                            for s in self.signals]}
 
 
 def components_for(path: str) -> tuple[list[str], str]:

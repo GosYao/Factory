@@ -101,6 +101,40 @@ def queue_markdown(queue: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def marker(key: str) -> str:
+    return f"<!-- northwind-security:{key} -->"
+
+
+def cause_markdown(cause: dict, row: dict | None = None) -> str:
+    """One root cause: the body of its GitHub issue, and what the fix droid is given."""
+    s = cause["score"]
+    lines = [marker(cause["key"]), f"**{s['tier']}**, risk {s['risk']}" +
+             (f", due in {s['sla_days']} days" if s.get("sla_days") else "") +
+             (f", queue #{row['rank']}" if row else ""), "",
+             f"- Root cause key: `{cause['key']}`", f"- Kind: {cause['kind']}; sources: {', '.join(cause['sources'])}",
+             f"- Components: {', '.join(cause['components']) or 'none'}",
+             f"- Paths: {', '.join(f'`{p}`' for p in cause['paths'][:8]) or '-'}", "",
+             "**Score** (`Risk = 100 × S × E × B × X × C`):", ""]
+    lines += [f"- {k} {s['factors'][k][0]}: {s['factors'][k][1]}" for k in "SEBXC"]
+    if cause["fix"]:
+        lines += ["", f"**Fix:** {cause['fix']}"]
+    if cause["facts"]:
+        lines += ["", "**Computed evidence:**", ""] + [f"- {f}" for f in cause["facts"]]
+    lines += ["", "**Signals:**", ""]
+    for sig in cause["signals"][:20]:
+        lines.append(f"- {sig['source']} `{sig['rule']}` ({sig['severity']}) at `{sig['location']}`: {sig['title']}")
+        if sig.get("demonstrated"):
+            lines += [f"  - {sig['message']}"] if sig.get("message") else []
+            lines += [f"  - Reproduction: {fact}" for fact in sig.get("facts", [])[:4]]
+            if sig.get("precondition"):
+                lines.append(f"  - Attacker needs first: {sig['precondition']}")
+    if len(cause["signals"]) > 20:
+        lines.append(f"- … and {len(cause['signals']) - 20} more")
+    if row and row.get("reason"):
+        lines += ["", f"_Triage model ({'departure' if row['rank'] != row['formula_rank'] else 'reason'}, "
+                      f"unverified):_ {row['reason']}"]
+    return "\n".join(lines) + "\n"
+
 def UNRANKED_NOTE(problem: str) -> str:
     return f"Model ranking not used ({problem}). The formula's order is shown. Human review required."
 
