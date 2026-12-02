@@ -11,182 +11,53 @@ locals {
   model_arns  = [for r in var.model_regions : "arn:aws:bedrock:${r}::foundation-model/${local.model_name}"]
 }
 
-# ---------------------------------------------------------------- data
+# ---------------------------------------------------------------- environments
 
-resource "aws_dynamodb_table" "orders" {
-  name                        = "${var.prefix}-customer-orders"
-  billing_mode                = "PAY_PER_REQUEST"
-  hash_key                    = "id"
-  deletion_protection_enabled = false
-
-  attribute {
-    name = "id"
-    type = "S"
-  }
-  attribute {
-    name = "type_month"
-    type = "S"
-  }
-  attribute {
-    name = "customer_id"
-    type = "S"
-  }
-  attribute {
-    name = "open_flag"
-    type = "S"
-  }
-  attribute {
-    name = "created_at"
-    type = "S"
-  }
-
-  global_secondary_index {
-    name = "by-type-month"
-    key_schema {
-      attribute_name = "type_month"
-      key_type       = "HASH"
-    }
-    key_schema {
-      attribute_name = "created_at"
-      key_type       = "RANGE"
-    }
-    projection_type = "ALL"
-  }
-  global_secondary_index {
-    name = "by-customer"
-    key_schema {
-      attribute_name = "customer_id"
-      key_type       = "HASH"
-    }
-    key_schema {
-      attribute_name = "created_at"
-      key_type       = "RANGE"
-    }
-    projection_type = "ALL"
-  }
-  global_secondary_index {
-    name = "open-orders"
-    key_schema {
-      attribute_name = "open_flag"
-      key_type       = "HASH"
-    }
-    key_schema {
-      attribute_name = "created_at"
-      key_type       = "RANGE"
-    }
-    projection_type = "ALL"
-  }
-
-  server_side_encryption {
-    enabled = true
-  }
-  point_in_time_recovery {
-    enabled = true
-  }
+# Production serves factory.toastlabs.io. Staging is the same module in its
+# own namespace with its own tables and roles, and no Ingress; the security
+# probes and the red-team suite run against it, never against production.
+module "production" {
+  source            = "./modules/environment"
+  prefix            = var.prefix
+  namespace         = var.namespace
+  cluster_name      = var.cluster_name
+  pod_trust_policy  = data.aws_iam_policy_document.pod_trust.json
+  bedrock_resources = concat([local.profile_arn], local.model_arns)
 }
 
-resource "aws_dynamodb_table" "archive" {
-  name                        = "${var.prefix}-customer-archive"
-  billing_mode                = "PAY_PER_REQUEST"
-  hash_key                    = "id"
-  deletion_protection_enabled = false
-
-  attribute {
-    name = "id"
-    type = "S"
-  }
-  attribute {
-    name = "type_month"
-    type = "S"
-  }
-  attribute {
-    name = "customer_id"
-    type = "S"
-  }
-  attribute {
-    name = "closed_flag"
-    type = "S"
-  }
-  attribute {
-    name = "created_at"
-    type = "S"
-  }
-  attribute {
-    name = "closed_on"
-    type = "S"
-  }
-
-  global_secondary_index {
-    name = "by-type-month"
-    key_schema {
-      attribute_name = "type_month"
-      key_type       = "HASH"
-    }
-    key_schema {
-      attribute_name = "created_at"
-      key_type       = "RANGE"
-    }
-    projection_type = "ALL"
-  }
-  global_secondary_index {
-    name = "by-customer"
-    key_schema {
-      attribute_name = "customer_id"
-      key_type       = "HASH"
-    }
-    key_schema {
-      attribute_name = "created_at"
-      key_type       = "RANGE"
-    }
-    projection_type = "ALL"
-  }
-  global_secondary_index {
-    name = "closed-accounts"
-    key_schema {
-      attribute_name = "closed_flag"
-      key_type       = "HASH"
-    }
-    key_schema {
-      attribute_name = "closed_on"
-      key_type       = "RANGE"
-    }
-    projection_type = "ALL"
-  }
-
-  server_side_encryption {
-    enabled = true
-  }
-  point_in_time_recovery {
-    enabled = true
-  }
+module "staging" {
+  source            = "./modules/environment"
+  prefix            = "${var.prefix}-staging"
+  namespace         = "${var.namespace}-staging"
+  cluster_name      = var.cluster_name
+  pod_trust_policy  = data.aws_iam_policy_document.pod_trust.json
+  bedrock_resources = concat([local.profile_arn], local.model_arns)
 }
 
-resource "aws_dynamodb_table" "workspace" {
-  name         = "${var.prefix}-workspace"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "pk"
-  range_key    = "sk"
-
-  attribute {
-    name = "pk"
-    type = "S"
-  }
-  attribute {
-    name = "sk"
-    type = "S"
-  }
-  ttl {
-    attribute_name = "ttl"
-    enabled        = true
-  }
-  server_side_encryption {
-    enabled = true
-  }
-  point_in_time_recovery {
-    enabled = true
-  }
+moved {
+  from = aws_dynamodb_table.orders
+  to   = module.production.aws_dynamodb_table.orders
 }
-
+moved {
+  from = aws_dynamodb_table.archive
+  to   = module.production.aws_dynamodb_table.archive
+}
+moved {
+  from = aws_dynamodb_table.workspace
+  to   = module.production.aws_dynamodb_table.workspace
+}
+moved {
+  from = aws_iam_role.workload
+  to   = module.production.aws_iam_role.workload
+}
+moved {
+  from = aws_iam_role_policy.workload
+  to   = module.production.aws_iam_role_policy.workload
+}
+moved {
+  from = aws_eks_pod_identity_association.workload
+  to   = module.production.aws_eks_pod_identity_association.workload
+}
 # ---------------------------------------------------------------- image registry
 
 resource "aws_ecr_repository" "app" {
@@ -212,7 +83,7 @@ resource "aws_ecr_lifecycle_policy" "app" {
   })
 }
 
-# ---------------------------------------------------------------- workload identities
+# ---------------------------------------------------------------- workload trust
 
 data "aws_iam_policy_document" "pod_trust" {
   statement {
@@ -232,71 +103,6 @@ data "aws_iam_policy_document" "pod_trust" {
       values   = [data.aws_eks_cluster.lab.arn]
     }
   }
-}
-
-locals {
-  workloads = {
-    workspace       = { namespace = var.namespace, service_account = "workspace" }
-    support-agent   = { namespace = var.namespace, service_account = "support-agent" }
-    reporting-agent = { namespace = var.namespace, service_account = "reporting-agent" }
-  }
-  bedrock_statement = {
-    Sid      = "InvokeCanadaOnlyModel"
-    Effect   = "Allow"
-    Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-    Resource = concat([local.profile_arn], local.model_arns)
-  }
-  policies = {
-    workspace = [{
-      Sid      = "WorkspaceTable"
-      Effect   = "Allow"
-      Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query"]
-      Resource = [aws_dynamodb_table.workspace.arn]
-    }]
-    support-agent = [
-      {
-        Sid      = "ReadActiveOrders"
-        Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:Query"]
-        Resource = [aws_dynamodb_table.orders.arn, "${aws_dynamodb_table.orders.arn}/index/*"]
-      },
-      local.bedrock_statement,
-    ]
-    reporting-agent = [
-      {
-        Sid    = "ReadOrdersAndArchive"
-        Effect = "Allow"
-        Action = ["dynamodb:GetItem", "dynamodb:Query"]
-        Resource = [
-          aws_dynamodb_table.orders.arn, "${aws_dynamodb_table.orders.arn}/index/*",
-          aws_dynamodb_table.archive.arn, "${aws_dynamodb_table.archive.arn}/index/*",
-        ]
-      },
-      local.bedrock_statement,
-    ]
-  }
-}
-
-resource "aws_iam_role" "workload" {
-  for_each             = local.workloads
-  name                 = "${var.prefix}-${each.key}"
-  assume_role_policy   = data.aws_iam_policy_document.pod_trust.json
-  max_session_duration = 3600
-}
-
-resource "aws_iam_role_policy" "workload" {
-  for_each = local.workloads
-  name     = "least-privilege"
-  role     = aws_iam_role.workload[each.key].id
-  policy   = jsonencode({ Version = "2012-10-17", Statement = local.policies[each.key] })
-}
-
-resource "aws_eks_pod_identity_association" "workload" {
-  for_each        = local.workloads
-  cluster_name    = var.cluster_name
-  namespace       = each.value.namespace
-  service_account = each.value.service_account
-  role_arn        = aws_iam_role.workload[each.key].arn
 }
 
 # ---------------------------------------------------------------- TLS certificate

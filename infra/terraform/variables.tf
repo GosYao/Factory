@@ -46,3 +46,15 @@ variable "model_regions" {
   description = "Regions the Canada inference profile may route to."
   default     = ["ca-central-1", "ca-west-1"]
 }
+
+variable "github_repository" {
+  type        = string
+  description = "owner/name of the repository whose security-nightly jobs may read security results."
+  default     = "GosYao/Factory"
+}
+
+variable "github_repository_with_ids" {
+  type        = string
+  description = "The same repository in GitHub's immutable-id subject format, owner@id/name@id."
+  default     = "GosYao@45461592/Factory@1480013439"
+}

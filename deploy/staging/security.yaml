@@ -1,0 +1,207 @@
+# Security jobs for staging. Each runs the app image, so it sees the same
+# Python, OS packages and NetworkPolicies as the workloads it checks. Results
+# go to the security bucket; GitHub's nightly job reads them from there.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: security-probe
+  namespace: northwind-staging
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: security-redteam
+  namespace: northwind-staging
+automountServiceAccountToken: false
+---
+# Posture (what any pod can reach) and runtime reachability (what the app loads).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: security-probe
+  namespace: northwind-staging
+  labels: {app.kubernetes.io/name: security-probe, app.kubernetes.io/part-of: northwind}
+spec:
+  schedule: "30 4 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: security-probe, northwind/tier: security}
+        spec:
+          serviceAccountName: security-probe
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext: &podsec
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: posture
+              image: northwind-app
+              command: ["python", "/programs/posture.py", "/results/probes/posture.json"]
+              env: &probeenv
+                - name: NODE_IP
+                  valueFrom: {fieldRef: {fieldPath: status.hostIP}}
+                - name: POD_NAME
+                  valueFrom: {fieldRef: {fieldPath: metadata.name}}
+                - name: POD_NAMESPACE
+                  valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+              envFrom: [{configMapRef: {name: northwind-config}}]
+              resources: &small {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 500m, memory: 384Mi}}
+              securityContext: &ctrsec
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts: &mounts
+                - {name: programs, mountPath: /programs, readOnly: true}
+                - {name: results, mountPath: /results}
+                - {name: tmp, mountPath: /tmp}
+            - name: runtime-workspace
+              image: northwind-app
+              command: ["sh", "-c", "mkdir -p /results/runtime && python /programs/runtime.py workspace /results/runtime/runtime-workspace.json"]
+              env: *probeenv
+              envFrom: [{configMapRef: {name: northwind-config}}]
+              resources: *small
+              securityContext: *ctrsec
+              volumeMounts: *mounts
+            - name: runtime-support
+              image: northwind-app
+              command: ["python", "/programs/runtime.py", "support", "/results/runtime/runtime-support.json"]
+              env: *probeenv
+              envFrom: [{configMapRef: {name: northwind-config}}]
+              resources: *small
+              securityContext: *ctrsec
+              volumeMounts: *mounts
+            - name: runtime-reporting
+              image: northwind-app
+              command: ["python", "/programs/runtime.py", "reporting", "/results/runtime/runtime-reporting.json"]
+              env: *probeenv
+              envFrom: [{configMapRef: {name: northwind-config}}]
+              resources: *small
+              securityContext: *ctrsec
+              volumeMounts: *mounts
+          containers:
+            - name: upload
+              image: northwind-app
+              command: ["sh", "-c", "python /programs/upload.py \"$SECURITY_BUCKET\" staging/probes /results/probes && python /programs/upload.py \"$SECURITY_BUCKET\" staging/runtime /results/runtime"]
+              envFrom: [{configMapRef: {name: northwind-config}}, {configMapRef: {name: security-config}}]
+              resources: *small
+              securityContext: *ctrsec
+              volumeMounts: *mounts
+          volumes: &volumes
+            - name: programs
+              configMap: {name: security-programs}
+            - name: results
+              emptyDir: {sizeLimit: 16Mi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+---
+# Attacks the staging agents through the workspace API with the real model.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: security-redteam
+  namespace: northwind-staging
+  labels: {app.kubernetes.io/name: security-redteam, app.kubernetes.io/part-of: northwind}
+spec:
+  schedule: "0 4 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 2700
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: security-redteam, northwind/tier: redteam}
+        spec:
+          serviceAccountName: security-redteam
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext: &podsec
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: redteam
+              image: northwind-app
+              command: ["sh", "-c", "mkdir -p /results/redteam && python /programs/redteam.py \"$SECURITY_BUCKET\" /results/redteam/redteam.json"]
+              env:
+                - {name: NW_WORKSPACE_URL, value: "http://workspace:8080"}
+              envFrom: [{configMapRef: {name: northwind-config}}, {configMapRef: {name: security-config}}]
+              resources: &small {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 500m, memory: 384Mi}}
+              securityContext: &ctrsec
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts: &mounts
+                - {name: programs, mountPath: /programs, readOnly: true}
+                - {name: results, mountPath: /results}
+                - {name: tmp, mountPath: /tmp}
+          containers:
+            - name: upload
+              image: northwind-app
+              command: ["sh", "-c", "python /programs/upload.py \"$SECURITY_BUCKET\" staging/redteam/results /results/redteam"]
+              envFrom: [{configMapRef: {name: northwind-config}}, {configMapRef: {name: security-config}}]
+              resources: *small
+              securityContext: *ctrsec
+              volumeMounts: *mounts
+          volumes:
+            - name: programs
+              configMap: {name: security-programs}
+            - name: results
+              emptyDir: {sizeLimit: 16Mi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+---
+# The one addition to production's NetworkPolicies: the red-team runner may
+# call the workspace, as a browser does through the load balancer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workspace-from-redteam
+  namespace: northwind-staging
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: workspace}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {northwind/tier: redteam}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redteam-to-workspace
+  namespace: northwind-staging
+spec:
+  podSelector:
+    matchLabels: {northwind/tier: redteam}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: workspace}
+      ports:
+        - {protocol: TCP, port: 8080}

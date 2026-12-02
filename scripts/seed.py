@@ -26,7 +26,7 @@ from northwind.workspace.auth import generate_password, hash_password  # noqa: E
 from northwind.workspace.seeding import ensure_demo_account, reset_cases  # noqa: E402
 from northwind.workspace.store import DynamoTable, Store  # noqa: E402
 
-SECRET = "northwind/staff-initial-credentials"
+SECRET = "{prefix}/staff-initial-credentials"
 _float_free = lambda item: json.loads(json.dumps(item))  # noqa: E731
 
 
@@ -36,11 +36,11 @@ def write_items(table, items: list[dict]) -> None:
             batch.put_item(Item=_float_free(item))
 
 
-def passwords(sm, rotate: bool) -> dict[str, str]:
+def passwords(sm, rotate: bool, secret: str) -> dict[str, str]:
     current: dict[str, str] = {}
     exists = True
     try:
-        current = json.loads(sm.get_secret_value(SecretId=SECRET)["SecretString"])
+        current = json.loads(sm.get_secret_value(SecretId=secret)["SecretString"])
     except ClientError as exc:
         if exc.response["Error"]["Code"] != "ResourceNotFoundException":
             raise
@@ -53,24 +53,25 @@ def passwords(sm, rotate: bool) -> dict[str, str]:
     if changed:
         body = json.dumps(current)
         if exists:
-            sm.put_secret_value(SecretId=SECRET, SecretString=body)
+            sm.put_secret_value(SecretId=secret, SecretString=body)
         else:
-            sm.create_secret(Name=SECRET, SecretString=body, Tags=[{"Key": "app", "Value": "northwind"}],
+            sm.create_secret(Name=secret, SecretString=body, Tags=[{"Key": "app", "Value": "northwind"}],
                              Description="Initial passwords for synthetic NorthWind staff accounts")
     return current
 
 
-def seed_workspace(store: Store, sm, rotate: bool, reset: bool) -> None:
-    pw = passwords(sm, rotate)
+def seed_workspace(store: Store, sm, rotate: bool, reset: bool, secret: str, demo: bool = True) -> None:
+    pw = passwords(sm, rotate, secret)
     for s in STAFF:
         existing = store.user(s["username"]) or {}
         profile = {**s, "password_hash": existing.get("password_hash")}
         if rotate or not profile["password_hash"]:
             profile["password_hash"] = hash_password(pw[s["username"]])
         store.put_user(profile)
-    ensure_demo_account(store)
+    if demo:
+        ensure_demo_account(store)
     n = reset_cases(store, reset)
-    print(f"workspace: {len(STAFF)} staff accounts + demo account, {n} cases (reset={reset})")
+    print(f"workspace: {len(STAFF)} staff accounts{' + demo account' if demo else ''}, {n} cases (reset={reset})")
 
 
 def main() -> None:
@@ -81,6 +82,7 @@ def main() -> None:
     p.add_argument("--workspace", action="store_true", help="load staff accounts and starting cases")
     p.add_argument("--reset-cases", action="store_true", help="clear and recreate the starting cases")
     p.add_argument("--rotate-passwords", action="store_true")
+    p.add_argument("--no-demo", action="store_true", help="do not create the public demo account (staging)")
     a = p.parse_args()
     ddb = boto3.resource("dynamodb", region_name=a.region)
     if a.data:
@@ -91,7 +93,7 @@ def main() -> None:
     if a.workspace:
         store = Store(DynamoTable(ddb.Table(f"{a.prefix}-workspace")))
         seed_workspace(store, boto3.client("secretsmanager", region_name=a.region), a.rotate_passwords,
-                       a.reset_cases)
+                       a.reset_cases, SECRET.format(prefix=a.prefix), demo=not a.no_demo)
 
 
 if __name__ == "__main__":

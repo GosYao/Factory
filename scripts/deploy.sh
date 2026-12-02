@@ -17,7 +17,8 @@ if [ $# -ge 1 ]; then
     *@sha256:*) ;;
     *) echo "image must be pinned by digest (repo@sha256:...)" >&2; exit 2 ;;
   esac
-  sed -i -E "s|^(\s+newName: ).*|\1${image%@*}|; s|^(\s+digest: ).*|\1${image#*@}|" "$K8S/kustomization.yaml"
+  sed -i -E "s|^(\s+newName: ).*|\1${image%@*}|; s|^(\s+digest: ).*|\1${image#*@}|" \
+    "$K8S/kustomization.yaml" "$ROOT/deploy/staging/kustomization.yaml"
 fi
 
 kubectl apply -f "$K8S/base.yaml"

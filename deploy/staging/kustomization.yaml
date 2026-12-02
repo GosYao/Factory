@@ -1,0 +1,55 @@
+# Staging: the production manifests in their own namespace, with no Ingress,
+# no public demo account, staging tables and roles, and the security jobs.
+# Nothing outside the cluster can reach it.
+#
+#   scripts/deploy_staging.sh
+#
+# The security programs live in security/incluster/, outside this directory,
+# so rendering needs --load-restrictor LoadRestrictionsNone.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: northwind-staging
+resources:
+  - ../k8s
+  - security.yaml
+patches:
+  - target: {kind: Ingress, name: workspace}
+    patch: |
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata: {name: workspace}
+  - target: {kind: ConfigMap, name: northwind-config}
+    patch: |
+      - {op: replace, path: /data/NW_TABLE_ORDERS, value: northwind-staging-customer-orders}
+      - {op: replace, path: /data/NW_TABLE_ARCHIVE, value: northwind-staging-customer-archive}
+      - {op: replace, path: /data/NW_TABLE_WORKSPACE, value: northwind-staging-workspace}
+      - {op: replace, path: /data/NW_DEMO_ENABLED, value: "false"}
+      - {op: replace, path: /data/NW_COOKIE_SECURE, value: "false"}
+  - target: {kind: Deployment, name: support-agent}
+    patch: |
+      - {op: test, path: /spec/template/spec/containers/0/env/1/name, value: NW_EXPECTED_ROLE}
+      - {op: replace, path: /spec/template/spec/containers/0/env/1/value, value: northwind-staging-support-agent}
+  - target: {kind: Deployment, name: reporting-agent}
+    patch: |
+      - {op: test, path: /spec/template/spec/containers/0/env/1/name, value: NW_EXPECTED_ROLE}
+      - {op: replace, path: /spec/template/spec/containers/0/env/1/value, value: northwind-staging-reporting-agent}
+  - target: {kind: ResourceQuota, name: northwind-quota}
+    patch: |
+      - {op: replace, path: /spec/hard/pods, value: "10"}
+# Same digest as ../k8s/kustomization.yaml; scripts/deploy.sh updates both.
+images:
+  - name: northwind-app
+    newName: 116933114817.dkr.ecr.ca-central-1.amazonaws.com/northwind/agent-workspace
+    digest: sha256:2d5207fa74830662123c306803e1efc738d8f95ed7ae2d8b081bc578447b7ed9
+configMapGenerator:
+  - name: security-programs
+    files:
+      - ../../security/incluster/posture.py
+      - ../../security/incluster/runtime.py
+      - ../../security/incluster/upload.py
+      - ../../security/incluster/redteam.py
+      - ../../security/incluster/suite.jsonl
+  - name: security-config
+    literals:
+      - SECURITY_BUCKET=northwind-security-116933114817
