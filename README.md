@@ -39,7 +39,8 @@ profile, so prompts stay in `ca-central-1`/`ca-west-1`).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and
 [docs/RUNBOOK.md](docs/RUNBOOK.md) for deploying, testing, adding a DNS name
-and TLS, and tearing down.
+and TLS, and tearing down. [docs/SECURITY.md](docs/SECURITY.md) covers the
+security loop, and [docs/DEMO.md](docs/DEMO.md) is a walkthrough of it.
 
 ### Layout
 
