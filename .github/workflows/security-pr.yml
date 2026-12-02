@@ -66,7 +66,7 @@ jobs:
         run: |
           cd .base
           python3 -m security.droid
-          model=$(sed -n 's/^model: *//p' .factory/droids/security-review.md 2>/dev/null)
+          model=$(sed -n 's/^model: *//p' .factory/droids/security-review.md 2>/dev/null || true)
           cd .. && rm -rf .base
           # An empty security_model would fall back to the action's default model.
           [ -n "$model" ] || { echo "::error::the base branch names no security-review model"; exit 1; }

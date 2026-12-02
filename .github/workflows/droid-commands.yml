@@ -34,7 +34,7 @@ jobs:
         id: lineage
         run: |
           python3 -m security.droid
-          model=$(sed -n 's/^model: *//p' .factory/droids/security-review.md 2>/dev/null)
+          model=$(sed -n 's/^model: *//p' .factory/droids/security-review.md 2>/dev/null || true)
           # An empty model input would fall back to the action's default model.
           [ -n "$model" ] || { echo "::error::no security-review model is named"; exit 1; }
           echo "model=$model" >> "$GITHUB_OUTPUT"
