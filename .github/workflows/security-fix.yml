@@ -2,6 +2,12 @@
 # Droid opens a fix PR: the fix model edits on a fix/ branch, the verifier
 # judges it, a different model family reviews it, and security/autonomy.py
 # decides whether Droid may merge (L2) or a code owner must (L1).
+#
+# The fix PR is opened as the security GitHub App (environment variable
+# SECURITY_APP_ID, environment secret SECURITY_APP_PRIVATE_KEY), so its own
+# checks start and code owners can approve it. The App may bypass the main
+# ruleset for pull requests; security/merge.py enforces the ruleset's required
+# checks before an L2 merge.
 name: security-fix
 
 on:
@@ -14,6 +20,7 @@ on:
         required: true
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
   issues: write
@@ -24,16 +31,22 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'security:fix'
     runs-on: ubuntu-latest
     environment: security-nightly
+    # App tokens last one hour; the fix, review and the fix PR's checks fit well inside it.
+    timeout-minutes: 55
     env:
       FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
-      # Pull requests opened with the default GITHUB_TOKEN start no workflows, so
-      # the fix PR's own checks (and L2 auto-merge) need a bot token.
-      GH_TOKEN: ${{ secrets.SECURITY_BOT_TOKEN || github.token }}
     steps:
+      - name: App token
+        id: app
+        if: vars.SECURITY_APP_ID != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.SECURITY_APP_ID }}
+          private-key: ${{ secrets.SECURITY_APP_PRIVATE_KEY }}
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-          token: ${{ secrets.SECURITY_BOT_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token || secrets.SECURITY_BOT_TOKEN || github.token }}
       - uses: ./.github/actions/setup
         with:
           droid: "true"
@@ -49,39 +62,70 @@ jobs:
           echo "key=$key" >> "$GITHUB_OUTPUT"
       - run: .venv/bin/python -m security.droid --probe
       - name: Latest queue
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           run=$(gh run list --workflow security-nightly --status success --limit 1 --json databaseId --jq '.[0].databaseId')
           gh run download "$run" --name security-queue --dir .security
       - name: Fix, verify, review
         id: fix
+        env:
+          KEY: ${{ steps.key.outputs.key }}
         run: |
           git config user.name "factory-droid[bot]"
           git config user.email "138933559+factory-droid[bot]@users.noreply.github.com"
-          .venv/bin/python -m security.fix --key "${{ steps.key.outputs.key }}" --queue .security/queue/queue.json || true
+          .venv/bin/python -m security.fix --key "$KEY" --queue .security/queue/queue.json || true
           {
             echo "branch=$(jq -r .branch .security/fix/summary.json)"
             echo "verified=$(jq -r .verified .security/fix/summary.json)"
             echo "level=$(jq -r .autonomy.level .security/fix/summary.json)"
           } >> "$GITHUB_OUTPUT"
       - name: Pull request
+        id: pr
         if: steps.fix.outputs.verified == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.SECURITY_BOT_TOKEN || github.token }}
+          BRANCH: ${{ steps.fix.outputs.branch }}
+          AS_APP: ${{ steps.app.outputs.token != '' }}
+          HAS_BOT: ${{ secrets.SECURITY_BOT_TOKEN != '' }}
         run: |
-          git push -u origin "${{ steps.fix.outputs.branch }}"
+          git push -u origin "$BRANCH"
           title="$(jq -r '"Fix " + .title' .security/fix/summary.json)"
-          url=$(gh pr create --head "${{ steps.fix.outputs.branch }}" --title "$title" --body-file .security/fix/pr.md \
-                --label security)
+          url=$(gh pr create --head "$BRANCH" --title "$title" --body-file .security/fix/pr.md --label security)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "PR: $url" >> "$GITHUB_STEP_SUMMARY"
-          if [ -z "${{ secrets.SECURITY_BOT_TOKEN }}" ]; then
-            echo "::warning::opened with GITHUB_TOKEN, so the PR's checks will not start on their own; set SECURITY_BOT_TOKEN"
+          if [ "$AS_APP" != "true" ] && [ "$HAS_BOT" != "true" ]; then
+            echo "::warning::opened with GITHUB_TOKEN, so the PR's checks will not start on their own; set up the security App"
           fi
-          if [ "${{ steps.fix.outputs.level }}" = "L2" ]; then
-            gh pr merge "$url" --auto --squash
+      - name: Merge (L2)
+        id: merge
+        if: steps.pr.outputs.url != '' && steps.fix.outputs.level == 'L2'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.pr.outputs.url }}
+          HEAD: ${{ steps.pr.outputs.head }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::autonomy allows L2, but only the security App can merge past the ruleset; a code owner merges this one"
+            exit 0
+          fi
+          if .venv/bin/python -m security.merge --pr "$PR" --head "$HEAD" --branch "${{ github.event.repository.default_branch }}"; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+            gh pr comment "$PR" --body "Merged by Droid at autonomy L2: verified, independently approved, allowlisted change class, and every required check passed. cc @garymax-cloud"
+          else
+            gh pr comment "$PR" --body "Autonomy allowed L2, but the merge gate did not pass (see the workflow run), so a code owner decides: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi
       - name: Report back on the issue
         if: always() && github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.SECURITY_BOT_TOKEN || github.token }}
+          PR: ${{ steps.pr.outputs.url }}
         run: |
-          if [ "${{ steps.fix.outputs.verified }}" = "true" ]; then
-            msg="Droid opened a verified fix PR (autonomy ${{ steps.fix.outputs.level }})."
+          if [ "${{ steps.merge.outputs.merged }}" = "true" ]; then
+            msg="Droid fixed this at autonomy L2 and merged $PR. cc @garymax-cloud"
+          elif [ "${{ steps.fix.outputs.verified }}" = "true" ]; then
+            msg="Droid opened a verified fix PR, $PR (autonomy ${{ steps.fix.outputs.level }}); a code owner decides."
           else
             msg="Droid could not produce a verified fix. The verifier's gates are in the workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi

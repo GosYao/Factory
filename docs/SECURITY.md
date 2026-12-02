@@ -123,6 +123,15 @@ compares the working tree with the base:
   itself are protected paths and never L2.
 - **L1** (a code owner merges): everything else.
 
+An L2 merge is made by the security GitHub App, the only actor the `main`
+ruleset lets bypass it, and only for pull requests. Bypassing would also skip
+the required checks, so `security/merge.py` enforces them itself: it reads the
+required checks from the ruleset, waits until every one has run and passed on
+the fix PR (skipped counts, as it does for GitHub), checks the head is still
+the commit autonomy judged, and only then merges. If any of that fails, the PR
+stays open for a code owner. Every L2 merge comments on the PR and the issue
+and mentions `@garymax-cloud`.
+
 Setting `max_level` to `L1` or `L0` turns autonomy down without a code change.
 
 Pull requests get a tree-only queue (`security.pipeline --tree-only`): the deployed-image scan and staging evidence describe what is running, not the change, so they are left to the nightly run.
@@ -140,13 +149,14 @@ The `production` environment's required reviewers approve the deployment.
 | Item | Purpose |
 | --- | --- |
 | secret `FACTORY_API_KEY` | `droid exec` for the model stages |
-| secret `SECURITY_BOT_TOKEN` (GitHub App or fine-grained token) | fix PRs opened with the default token start no workflows, so their checks and L2 auto-merge need it |
+| GitHub App `northwind-security-bot`: `SECURITY_APP_ID` (variable) and `SECURITY_APP_PRIVATE_KEY` (secret) in the `security-nightly` environment | opens fix PRs (so their checks start and code owners can approve them) and makes L2 merges; bypasses the `main` ruleset for pull requests only |
+| secret `SECURITY_BOT_TOKEN` (optional) | fallback for opening fix PRs when the App is not set up; cannot make L2 merges |
 | environment `security-nightly` | the only subject the read-only AWS role trusts |
 | variable `SECURITY_READ_ROLE_ARN` | `arn:aws:iam::116933114817:role/northwind-github-security-read` |
 | variable `SECURITY_BUCKET` | `northwind-security-116933114817` |
 | environment `production`, required reviewer `@garymax-cloud`, self-review blocked, `main` only | the security sign-off |
 | `.github/CODEOWNERS` | `@garymax-cloud` owns the protected paths; the security reviewer must not be the author, since GitHub ignores self-approval |
-| branch protection on `main` | require the `security-pr` checks and code-owner review; allow auto-merge for L2 |
+| ruleset `main-protection` on `main` | one approval, code-owner review, approval of the last push, the four `security-pr` checks; bypass: the security App, pull requests only |
 
 ## First run (2 December 2026)
 

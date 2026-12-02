@@ -1,6 +1,7 @@
 """Fix one queued root cause: fix droid → verifier → independent review → autonomy.
 
     python -m security.fix [--key KEY] [--queue .security/queue/queue.json] [--out .security/fix]
+    python -m security.fix --key KEY --revise --branch fix/<slug> --base <PR base> --review review.md
 
 Takes the highest-ranked actionable item (or --key), creates fix/<slug> from
 HEAD, and runs the fix droid (.factory/droids/fix.md) with write access in this
@@ -10,6 +11,10 @@ committed on the branch and reviewed by the verify droid, a different model
 family than the fixer. security.autonomy then says whether Droid may merge
 (L2) or a code owner must (L1). Nothing here pushes or merges: the
 security-fix workflow does that with the result.
+
+With --revise, the fix droid works on an existing fix branch and is given the
+previous review to address; verification and review run against --base, the
+pull request's base, exactly as in the first round.
 
 Writes <out>/summary.json and <out>/pr.md (the pull request body).
 """
@@ -59,7 +64,12 @@ def main(argv=None) -> int:
     parser.add_argument("--queue", type=Path, default=ROOT / ".security" / "queue" / "queue.json")
     parser.add_argument("--out", type=Path, default=ROOT / ".security" / "fix")
     parser.add_argument("--branch", help="default: fix/<rule>")
+    parser.add_argument("--revise", action="store_true", help="another round on --branch, addressing --review")
+    parser.add_argument("--base", help="with --revise: the commit the pull request is judged against")
+    parser.add_argument("--review", type=Path, help="with --revise: the previous round's review")
     args = parser.parse_args(argv)
+    if args.revise and not (args.branch and args.base and args.review):
+        parser.error("--revise needs --branch, --base and --review")
 
     def say(line):
         print(line, file=sys.stderr, flush=True)
@@ -71,17 +81,27 @@ def main(argv=None) -> int:
         raise SystemExit("fix: model lineage check failed: " + "; ".join(problems))
     queue = json.loads(args.queue.read_text())
     cause, row = pick(queue, args.key)
-    base = git("rev-parse", "HEAD")
     branch = args.branch or f"fix/{slug(cause)}"
     target = target_of(cause)
+    previous = args.review.read_text() if args.revise else ""
     args.out.mkdir(parents=True, exist_ok=True)
-    git("checkout", "-b", branch)
-    say(f"fix: {cause['title']} on {branch} from {base[:7]}" + (f", target {target}" if target else ""))
+    if args.revise:
+        git("checkout", branch)
+        base = git("rev-parse", args.base)
+    else:
+        base = git("rev-parse", "HEAD")
+        git("checkout", "-b", branch)
+    say(f"fix: {cause['title']} on {branch} from {base[:7]}" + (f", target {target}" if target else "") +
+        (" (revision)" if args.revise else ""))
 
     issue = report.cause_markdown(cause, row)
     meta, instructions = droid.load_droid(ROOT / FIX_FILE)
     prompt = args.out / "fix-prompt.md"
-    prompt.write_text(instructions + "\n\n# The root cause to fix\n\n" + issue +
+    revision = ("\n# Review of the previous round\n\nThis branch already holds the previous round's fix "
+                f"(`git diff {base[:12]}` shows it). An independent reviewer did not approve it. Address every "
+                "finding below that is correct, keep what the reviewer accepted, and say in your answer which "
+                "findings you think are wrong and why.\n\n" + previous) if args.revise else ""
+    prompt.write_text(instructions + "\n\n# The root cause to fix\n\n" + issue + revision +
                       (f"\nRun the verifier as `make verify-fix TARGET={target}`.\n" if target else ""))
     # The Stop hook reads these to judge the same base and target as this run.
     os.environ.update(NW_FIX_BASE=base, NW_FIX_TARGET=target)
@@ -99,8 +119,10 @@ def main(argv=None) -> int:
     review, review_run = "", None
     if gates["verified"]:
         git("add", "-A")
-        git("commit", "-q", "-m", f"Fix {cause['title']}\n\n{cause['key']}\n\n"
-            "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>")
+        if git("status", "--porcelain"):
+            verb = "Revise fix for" if args.revise else "Fix"
+            git("commit", "-q", "-m", f"{verb} {cause['title']}\n\n{cause['key']}\n\n"
+                "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>")
         vmeta, vinstructions = droid.load_droid(ROOT / VERIFY_FILE)
         diff = git("diff", base, "HEAD")
         vprompt = args.out / "review-prompt.md"

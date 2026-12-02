@@ -31,5 +31,5 @@
     }
   },
   "l2_max_tier": "fix soon",
-  "l2_requires": ["every gate passed", "verify-fix VERIFIED", "verify review APPROVE", "branch fix/ opened by the security-fix workflow"]
+  "l2_requires": ["every gate passed", "verify-fix VERIFIED", "verify review APPROVE", "branch fix/ opened by the security-fix workflow", "every check the main ruleset requires passed on the fix PR (security/merge.py)"]
 }
