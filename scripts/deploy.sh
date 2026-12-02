@@ -35,10 +35,11 @@ for d in workspace support-agent reporting-agent; do
   kubectl -n "$NS" rollout status "deployment/$d" --timeout=300s
 done
 
-host=""
+alb=""
 for _ in $(seq 1 60); do
-  host="$(kubectl -n "$NS" get ingress workspace -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)"
-  [ -n "$host" ] && break
+  alb="$(kubectl -n "$NS" get ingress workspace -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)"
+  [ -n "$alb" ] && break
   sleep 5
 done
-echo "workspace: http://${host:-<pending>}/"
+name="$(kubectl -n "$NS" get ingress workspace -o jsonpath='{.spec.rules[0].host}')"
+echo "workspace: https://${name}/ (ALB ${alb:-<pending>}; the ${name} CNAME must point here)"

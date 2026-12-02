@@ -3,7 +3,7 @@
 ## Request path
 
 ```
-staff browser ──HTTPS──▶ ALB factory.toastlabs.io (internet-facing, source IPs allow-listed)
+browser ──HTTPS──▶ AWS WAF ─▶ ALB factory.toastlabs.io (internet-facing)
                          │  target-type ip
                          ▼
                   workspace pod ──bearer token──▶ support-agent pod ──▶ DynamoDB customer-orders
@@ -52,17 +52,26 @@ Built-in accounts for the three synthetic staff (`scripts/seed.py`):
 passwords are generated once, stored only in Secrets Manager
 (`northwind/staff-initial-credentials`), and hashed with scrypt in DynamoDB.
 Sessions are random tokens stored hashed with an 8-hour expiry, in an
-`HttpOnly`, `SameSite=Strict` cookie. Five failed attempts lock an account for
-15 minutes, and logins are rate limited per client address. Every state-changing
-request needs the `X-NW-CSRF` header, and responses carry a strict CSP.
+`HttpOnly`, `SameSite=Strict` cookie. Five failed attempts lock a staff
+account for 15 minutes, and logins are rate limited per client address. Every
+state-changing request needs the `X-NW-CSRF` header, and responses carry a
+strict CSP.
+
+A public `demo` account has a published password. It never locks (locking a
+public account would only let anyone deny it to everyone), and it is refused
+when `NW_DEMO_ENABLED` is off. Its model calls are capped per visitor address
+and per day site-wide with atomic counters in the workspace table; staff
+accounts are not capped. All accounts share the same five cases, which an
+hourly CronJob recreates.
 
 The cookie is `Secure` and responses send HSTS (`NW_COOKIE_SECURE=true`);
 the ALB terminates TLS 1.2/1.3 with an ACM certificate and redirects HTTP.
 
 ## Network
 
-- The ALB security group allows ports 80 and 443 only from the configured
-  `/32` addresses (`alb.ingress.kubernetes.io/inbound-cidrs`).
+- The ALB is open to all addresses on ports 80 and 443. An AWS WAF web ACL
+  rate-limits each IP (all requests, and POSTs to `/api/`) and applies the AWS
+  IP reputation and common rule sets.
 - NetworkPolicies (enforced by the VPC CNI) deny all traffic by default, then
   allow: DNS to CoreDNS, the Pod Identity agent (`169.254.170.23:80`), HTTPS
   to public addresses (DynamoDB gateway endpoint, Bedrock and STS through NAT),

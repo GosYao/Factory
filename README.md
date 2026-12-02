@@ -2,8 +2,12 @@
 
 An internal AI agent console for NorthWind Bank, a fictional Canadian bank.
 This repository holds the original static design mockup (`index.html`) and a
-working application built from it, deployed on Amazon EKS in `ca-central-1`
-and served at `https://factory.toastlabs.io` (restricted to allow-listed IPs).
+working application built from it, deployed on Amazon EKS in `ca-central-1`.
+
+**Try it:** https://factory.toastlabs.io. Sign in with the public demo account
+`demo` / `northwind-demo`, or click **Sign in with the demo account**. All
+visitors share the same cases, which reset every hour, and each visitor can ask
+the agents 15 questions a day.
 
 > NorthWind Bank is fictional. All customers, staff, accounts, and amounts are
 > synthetic. This project is not affiliated with any real bank.
