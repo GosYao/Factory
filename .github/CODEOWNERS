@@ -1,0 +1,15 @@
+# Security sign-off owners. Changes to the checks that judge fixes, the
+# autonomy and risk policies, the agents and the infrastructure need their
+# review. Replace @GosYao with the security reviewers' team when it exists.
+*                               @GosYao
+/security/                      @GosYao
+/security/policy/               @GosYao
+/.factory/                      @GosYao
+/.github/                       @GosYao
+/AGENTS.md                      @GosYao
+/Makefile                       @GosYao
+/infra/                         @GosYao
+/deploy/k8s/networkpolicy.yaml  @GosYao
+/app/northwind/agents/          @GosYao
+/app/northwind/workspace/       @GosYao
+/app/northwind/actions.py       @GosYao

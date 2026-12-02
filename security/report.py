@@ -17,7 +17,8 @@ def cell(value) -> str:
 
 def subject(queue: dict) -> str:
     s = queue["subject"]
-    return f"{'the working tree on ' if s['dirty'] else ''}`{s['branch']}` at `{s['head']}`"
+    scope = " (this change's tree only)" if s.get("scope") == "tree" else ""
+    return f"{'the working tree on ' if s['dirty'] else ''}`{s['branch']}` at `{s['head']}`{scope}"
 
 
 def funnel_lines(f: dict) -> list[str]:

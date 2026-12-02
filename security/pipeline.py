@@ -36,11 +36,12 @@ def git(*args: str) -> str:
         return ""
 
 
-def load_signals(scan_dir: Path) -> tuple[list[findings.Signal], list[dict], list[str]]:
+def load_signals(scan_dir: Path, tree_only: bool = False) -> tuple[list[findings.Signal], list[dict], list[str]]:
     """(signals, scanner results, problems). A scanner that could not run is a problem, never clean."""
     signals: list[findings.Signal] = []
     results, problems = [], []
-    for name in ("signals-trivy.json", "signals-semgrep.json", "image-trivy.json"):
+    names = ("signals-trivy.json", "signals-semgrep.json") + (() if tree_only else ("image-trivy.json",))
+    for name in names:
         path = scan_dir / name
         if not path.exists():
             problems.append(f"{name} is missing: that source was not scanned")
@@ -146,8 +147,8 @@ def triage(ranked, graph, intel_line, work: Path, use_model: bool, say) -> tuple
 
 
 def build(scan_dir: Path, runtime: dict | None, probes: dict | None, offline: bool, use_model: bool,
-          work: Path, say=lambda line: None) -> dict:
-    signals, results, problems = load_signals(scan_dir)
+          work: Path, say=lambda line: None, tree_only: bool = False) -> dict:
+    signals, results, problems = load_signals(scan_dir, tree_only)
     graph = reach.build(ROOT)
     causes = correlate.group(signals, graph)
     correlate.apply_evidence(causes, graph, runtime)
@@ -165,7 +166,8 @@ def build(scan_dir: Path, runtime: dict | None, probes: dict | None, offline: bo
         "schema": 1,
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "subject": {"branch": git("rev-parse", "--abbrev-ref", "HEAD"), "head": git("rev-parse", "--short", "HEAD"),
-                    "dirty": bool(git("status", "--porcelain"))},
+                    "dirty": bool(git("status", "--porcelain")),
+                    "scope": "tree" if tree_only else "tree, deployed image and staging evidence"},
         "sources": results, "problems": problems, "gates": gates(scan_dir),
         "intel": feeds.describe(), "runtime": (runtime or {}).get("note", "not measured"),
         "reach": graph.to_dict(),
@@ -188,6 +190,8 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", type=Path, default=ROOT / ".security" / "queue")
     parser.add_argument("--offline", action="store_true", help="do not fetch CISA KEV or FIRST EPSS")
     parser.add_argument("--no-model", action="store_true", help="skip the triage model")
+    parser.add_argument("--tree-only", action="store_true",
+                        help="this change's tree only: no deployed-image scan or staging evidence (pull requests)")
     args = parser.parse_args(argv)
 
     def say(line):
@@ -195,11 +199,13 @@ def main(argv=None) -> int:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     # security.staging writes these next to the scan results when staging evidence is current.
-    args.runtime = args.runtime or next(iter([p for p in [args.scan_dir / "runtime.json"] if p.exists()]), None)
-    args.probes = args.probes or next(iter([p for p in [args.scan_dir / "probes.json"] if p.exists()]), None)
+    # Staging measured the deployed image, not this tree, so a tree-only run ignores them.
+    if not args.tree_only:
+        args.runtime = args.runtime or next(iter([p for p in [args.scan_dir / "runtime.json"] if p.exists()]), None)
+        args.probes = args.probes or next(iter([p for p in [args.scan_dir / "probes.json"] if p.exists()]), None)
     runtime = json.loads(args.runtime.read_text()) if args.runtime else None
     probes = json.loads(args.probes.read_text()) if args.probes else None
-    queue = build(args.scan_dir, runtime, probes, args.offline, not args.no_model, args.out_dir, say)
+    queue = build(args.scan_dir, runtime, probes, args.offline, not args.no_model, args.out_dir, say, args.tree_only)
     from . import report
     (args.out_dir / "queue.json").write_text(json.dumps(queue, indent=1) + "\n")
     (args.out_dir / "report.md").write_text(report.queue_markdown(queue))

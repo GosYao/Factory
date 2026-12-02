@@ -23,9 +23,10 @@ gate:
 signals:
 	-$(PY) -m security.scanners --profile signals --out-dir $(OUT) semgrep trivy
 
+# Findings are signals for the queue, not a build failure; the queue reports a check that could not run.
 checks:
 	-$(PY) -m security.checks.agent_boundary --out $(OUT)/droid-agent-boundary.json
-	$(PY) -m security.checks.iam_intent --out $(OUT)/droid-iam-intent.json
+	-$(PY) -m security.checks.iam_intent --out $(OUT)/droid-iam-intent.json
 
 scan: gate signals checks
 

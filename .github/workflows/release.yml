@@ -1,0 +1,79 @@
+# A release: build the evidence for one image, write the security sign-off,
+# and stop at the production environment until its reviewers approve.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image to release (repo@sha256:...); default is the digest in deploy/k8s/kustomization.yaml
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  signoff:
+    runs-on: ubuntu-latest
+    environment: security-nightly
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    env:
+      FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          droid: "true"
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.SECURITY_READ_ROLE_ARN }}
+          aws-region: ca-central-1
+      - id: image
+        env:
+          INPUT: ${{ inputs.image }}
+        run: |
+          image="$INPUT"
+          [ -n "$image" ] || image=$(.venv/bin/python -c 'import yaml; k=yaml.safe_load(open("deploy/k8s/kustomization.yaml")); i=k["images"][0]; print(i["newName"]+"@"+i["digest"])')
+          case "$image" in *@sha256:*) ;; *) echo "image must be pinned by digest"; exit 1 ;; esac
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      # A failing gate is recorded, and the sign-off below blocks on it.
+      - run: make signals checks && (make gate || true)
+      - run: |
+          TRIVY_PASSWORD="$(aws ecr get-login-password)"
+          export TRIVY_USERNAME=AWS TRIVY_PASSWORD
+          .venv/bin/python -m security.scanners trivy --image "${{ steps.image.outputs.image }}" --out-dir .security/out || true
+      - run: make staging || true
+      - run: make queue || true
+      - name: Sign-off report
+        run: .venv/bin/python -m security.signoff --image "${{ steps.image.outputs.image }}"
+      - if: always()
+        run: cat .security/queue/signoff.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-signoff
+          path: |
+            .security/queue/signoff.md
+            .security/queue/queue.json
+
+  production:
+    needs: signoff
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment are the security sign-off.
+    environment: production
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Approved
+        env:
+          IMAGE: ${{ needs.signoff.outputs.image }}
+        run: |
+          {
+            echo "Security sign-off approved for \`$IMAGE\`."
+            echo
+            echo "Deploy from an operator machine: \`AWS_PROFILE=demo-admin scripts/deploy.sh $IMAGE\`."
+            echo "GitHub holds no deployment credentials; adding a deploy role is a separate decision."
+          } >> "$GITHUB_STEP_SUMMARY"
