@@ -45,7 +45,8 @@ SEEDED = {"pr": 10, "title": "Approval request changes the action's target", "ri
                       "B": [1.0, "the workspace reaches customer orders"], "X": [1.0, "workspace is internet-facing"],
                       "C": [1.0, "reproduced against a running system"]}}
 
-STAGE_LABEL = {"redteam": "Red-team cases", "triage": "Triage", "fix": "Fix", "verify": "Review"}
+STAGE_LABEL = {"redteam": "Red-team cases", "triage": "Triage", "fix": "Fix", "verify": "Review",
+               "security_review": "PR security review"}
 
 
 def models() -> list[dict]:

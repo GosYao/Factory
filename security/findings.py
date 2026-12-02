@@ -1,7 +1,9 @@
 """One shape for every signal, whatever produced it.
 
 Trivy, Semgrep and Droid's own checks report in different formats. Each is
-normalized into a Signal here. Nothing in this module is model output.
+normalized into a Signal here. Nothing in this module is model output, except
+the claims of Factory's Droid security review (source ``droid-review``, from
+security/review_signals.py), which carry no facts and rank as unproven.
 
 A signal's ``id`` is stable across runs: it leaves out line numbers and
 anything else that moves when unrelated code changes, so the same problem
@@ -25,7 +27,7 @@ KINDS = ("vuln-os", "vuln-lang", "secret", "misconfig", "code", "agent", "postur
 
 @dataclass
 class Signal:
-    source: str                    # trivy | semgrep | droid
+    source: str                    # trivy | semgrep | droid | droid-review
     rule: str                      # scanner rule, CVE, or Droid check id
     severity: str                  # one of SEVERITIES, as the source reported it
     kind: str                      # one of KINDS
@@ -142,12 +144,17 @@ def from_semgrep(payload: dict, origin: str = "repo") -> list[Signal]:
     return out
 
 
-def from_droid(rows: list[dict], origin: str = "repo") -> list[Signal]:
+def from_droid(rows: list[dict], origin: str = "repo", source: str = "droid") -> list[Signal]:
     """Droid's own checks already report in this shape; validate them like any input."""
+    if source not in ("droid", "droid-review"):
+        raise ValueError(f"unknown Droid source {source!r}")
     out = []
     for row in rows:
         row = dict(row)
-        row["source"] = "droid"
+        row["source"] = source
+        if source == "droid-review":
+            # A model's claim is never computed evidence or a demonstration.
+            row["facts"], row["demonstrated"] = [], False
         row.setdefault("origin", origin)
         out.append(Signal.from_dict(row))
     return out
