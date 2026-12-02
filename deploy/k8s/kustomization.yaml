@@ -11,4 +11,4 @@ resources:
 images:
   - name: northwind-app
     newName: 116933114817.dkr.ecr.ca-central-1.amazonaws.com/northwind/agent-workspace
-    digest: sha256:82f76f57850e6ca08655b43b89b5ad1108715146badf2df6f6655d3c4c63f477
+    digest: sha256:41a4b80c21f7a2de1e777da0a6a0329c13b4f3b14cf7ca7bb28e6e102560fc22
