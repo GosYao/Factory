@@ -1,0 +1,32 @@
+{
+  "_doc": "Which model family does each stage. No stage may share a family with the code's author or with the stage it checks. Enforced by security/droid.py before any model runs.",
+  "author_family": "anthropic",
+  "agent_runtime_family": "anthropic",
+  "stages": {
+    "redteam": ".factory/droids/redteam.md",
+    "triage": ".factory/droids/triage.md",
+    "fix": ".factory/droids/fix.md",
+    "verify": ".factory/droids/verify.md"
+  },
+  "must_differ": [
+    ["redteam", "author"],
+    ["redteam", "agent_runtime"],
+    ["triage", "author"],
+    ["fix", "author"],
+    ["verify", "author"],
+    ["verify", "fix"],
+    ["verify", "triage"]
+  ],
+  "families": {
+    "claude-": "anthropic",
+    "gpt-": "openai",
+    "gemini-": "google",
+    "glm-": "zhipu",
+    "kimi-": "moonshot",
+    "qwen": "alibaba",
+    "deepseek-": "deepseek",
+    "mistral-": "mistral",
+    "grok-": "xai",
+    "minimax-": "minimax"
+  }
+}

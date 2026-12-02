@@ -1,0 +1,35 @@
+{
+  "_doc": "What Droid may approve on behalf of people. Read by security/autonomy.py. Changing this file needs a code owner (see .github/CODEOWNERS).",
+  "max_level": "L2",
+  "levels": {
+    "L0": "Droid ranks and comments; people do everything else.",
+    "L1": "Droid opens a verified fix PR; a code owner approves and merges it.",
+    "L2": "Droid approves and merges allowlisted low-risk fixes; people are notified."
+  },
+  "protected_paths": [
+    "app/northwind/agents/*",
+    "app/northwind/workspace/auth.py",
+    "app/northwind/workspace/server.py",
+    "app/northwind/actions.py",
+    "infra/*",
+    "deploy/k8s/networkpolicy.yaml",
+    "deploy/k8s/ingress.yaml",
+    ".github/*",
+    ".factory/*",
+    "security/*",
+    "AGENTS.md",
+    "Makefile"
+  ],
+  "l2_change_classes": {
+    "dependency-patch": {
+      "doc": "Only app/requirements.txt changes, and every changed pin keeps its major and minor version.",
+      "paths": ["app/requirements.txt"]
+    },
+    "base-image-refresh": {
+      "doc": "Only the pinned base image digest in scripts/build_image.sh changes.",
+      "paths": ["scripts/build_image.sh"]
+    }
+  },
+  "l2_max_tier": "fix soon",
+  "l2_requires": ["every gate passed", "verify-fix VERIFIED", "verify review APPROVE", "branch fix/ opened by the security-fix workflow"]
+}

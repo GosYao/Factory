@@ -1,0 +1,2 @@
+# Security tooling only; not installed into the application image.
+pyyaml==6.0.4

@@ -1,0 +1,12 @@
+{
+  "_doc": "Risks a person accepted, with the reason. Only people edit this file (code owner review). Matching is by control or rule and path; an entry past its expiry no longer applies.",
+  "accepted": [
+    {
+      "match": {"rule": "droid:demo-credentials-published", "path": "app/northwind/synthetic.py"},
+      "rationale": "The demo account and its password are published on purpose so visitors can try the public demo. The account is capped (15 agent runs per visitor per day, 500 per site), never locks, sees only synthetic data, and cannot approve actions on real systems.",
+      "approved_by": "GosYao",
+      "approved_on": "2026-12-02",
+      "expires": "2027-03-31"
+    }
+  ]
+}
