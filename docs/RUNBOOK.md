@@ -34,7 +34,8 @@ context for the `drift-lab` cluster, and `terraform`, `helm`, `kubectl` and
    scripts/deploy.sh "$image"
    ```
 
-   The script prints the ALB address when it is ready.
+   The script prints the ALB address when it is ready. The app is served at
+   `https://factory.toastlabs.io` (see "DNS name and TLS").
 
 ## Signing in
 
@@ -52,7 +53,7 @@ both. Rotate with `scripts/seed.py --workspace --rotate-passwords`.
 
 ```sh
 scripts/seed.py --workspace --reset-cases
-.venv/bin/python scripts/smoke_test.py http://<alb-host>
+.venv/bin/python scripts/smoke_test.py https://factory.toastlabs.io
 scripts/seed.py --workspace --reset-cases   # give the demo fresh cases again
 ```
 
@@ -66,27 +67,35 @@ Edit `alb.ingress.kubernetes.io/inbound-cidrs` in `deploy/k8s/ingress.yaml`
 and run `kubectl apply -k deploy/k8s`. The controller updates the ALB security
 group within a minute.
 
-## Adding a DNS name and TLS
+## DNS name and TLS
 
-1. Request an ACM certificate in `ca-central-1` for the name and complete DNS
-   validation.
-2. In `deploy/k8s/ingress.yaml`, set:
+The workspace is served at `https://factory.toastlabs.io`. DNS for
+toastlabs.io is hosted at Spaceship, not Route 53, so its records are managed
+by hand there:
 
-   ```yaml
-   alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
-   alb.ingress.kubernetes.io/certificate-arn: <certificate ARN>
-   alb.ingress.kubernetes.io/ssl-redirect: "443"
-   alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
-   ```
+| Record | Purpose |
+| --- | --- |
+| `factory` CNAME to the ALB hostname | Points the name at the load balancer |
+| `_601d7c80….factory` CNAME to `….acm-validations.aws.` | ACM validation. Keep it, ACM uses it to renew |
 
-   and add `host: <name>` to the rule.
-3. In `deploy/k8s/base.yaml`, set `NW_COOKIE_SECURE: "true"` (this also turns
-   on HSTS).
-4. `kubectl apply -k deploy/k8s && kubectl -n northwind rollout restart deploy/workspace`
-5. Point the name at the ALB with a CNAME (or a Route 53 alias record).
+`terraform output certificate_validation` prints the exact validation record.
 
-Once TLS is in place, Cognito (or the bank's IdP through Cognito) can replace
-the built-in accounts with ALB authentication.
+- The certificate (`aws_acm_certificate.workspace`, ECDSA P-256) is in
+  `infra/terraform/main.tf`; its ARN is set in `deploy/k8s/ingress.yaml`.
+- The ALB listens on 443 with `ELBSecurityPolicy-TLS13-1-2-Res-2021-06`
+  (TLS 1.2 and 1.3) and redirects port 80 to HTTPS. Only the host
+  `factory.toastlabs.io` is routed; other names, including the raw ALB
+  hostname, get a 404.
+- `NW_COOKIE_SECURE: "true"` marks the session cookie `Secure` and sends HSTS.
+- If the ALB is ever recreated (for example after `kubectl delete -k`), its
+  hostname changes: update the `factory` CNAME.
+
+To use a different name, set `domain_name` in Terraform, apply, add the new
+validation record, wait for `ISSUED`, then update the certificate ARN and host
+in `ingress.yaml` and apply.
+
+Cognito (or the bank's IdP through Cognito) can now replace the built-in
+accounts with ALB authentication.
 
 ## Rotating the agent token
 

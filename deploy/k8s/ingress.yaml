@@ -12,7 +12,10 @@ metadata:
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/ip-address-type: ipv4
     alb.ingress.kubernetes.io/inbound-cidrs: 136.87.153.77/32,142.181.132.57/32
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ca-central-1:116933114817:certificate/4a8a1cfa-ab3d-40d5-bf89-387d7e79b3c8
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06
     alb.ingress.kubernetes.io/healthcheck-path: /healthz
     alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
     alb.ingress.kubernetes.io/healthy-threshold-count: "2"
@@ -25,7 +28,8 @@ metadata:
 spec:
   ingressClassName: alb
   rules:
-    - http:
+    - host: factory.toastlabs.io
+      http:
         paths:
           - path: /
             pathType: Prefix

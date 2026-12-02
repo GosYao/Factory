@@ -18,6 +18,12 @@ variable "prefix" {
   default = "northwind"
 }
 
+variable "domain_name" {
+  type        = string
+  description = "Public name for the workspace. DNS is hosted outside Route 53, so validation records are added by hand."
+  default     = "factory.toastlabs.io"
+}
+
 variable "model_id" {
   type        = string
   description = "Bedrock inference profile. The ca. profiles route only to ca-central-1 and ca-west-1."

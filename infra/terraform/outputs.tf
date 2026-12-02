@@ -14,6 +14,19 @@ output "workload_roles" {
   value = { for k, r in aws_iam_role.workload : k => r.name }
 }
 
+output "certificate_arn" {
+  value = aws_acm_certificate.workspace.arn
+}
+
+output "certificate_validation" {
+  description = "CNAME to add at the DNS provider so ACM can issue the certificate"
+  value = [for o in aws_acm_certificate.workspace.domain_validation_options : {
+    name  = o.resource_record_name
+    type  = o.resource_record_type
+    value = o.resource_record_value
+  }]
+}
+
 output "vpc_id" {
   value = data.aws_eks_cluster.lab.vpc_config[0].vpc_id
 }

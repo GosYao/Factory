@@ -299,6 +299,19 @@ resource "aws_eks_pod_identity_association" "workload" {
   role_arn        = aws_iam_role.workload[each.key].arn
 }
 
+# ---------------------------------------------------------------- TLS certificate
+
+# DNS for the domain is not in Route 53, so the validation CNAME from the
+# certificate_validation output must be added at the DNS provider.
+resource "aws_acm_certificate" "workspace" {
+  domain_name       = var.domain_name
+  validation_method = "DNS"
+  key_algorithm     = "EC_prime256v1"
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
 # ---------------------------------------------------------------- AWS Load Balancer Controller
 
 resource "aws_iam_role" "lbc" {

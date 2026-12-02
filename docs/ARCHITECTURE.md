@@ -3,7 +3,7 @@
 ## Request path
 
 ```
-staff browser ──HTTP──▶ ALB (internet-facing, source IPs allow-listed)
+staff browser ──HTTPS──▶ ALB factory.toastlabs.io (internet-facing, source IPs allow-listed)
                          │  target-type ip
                          ▼
                   workspace pod ──bearer token──▶ support-agent pod ──▶ DynamoDB customer-orders
@@ -56,13 +56,13 @@ Sessions are random tokens stored hashed with an 8-hour expiry, in an
 15 minutes, and logins are rate limited per client address. Every state-changing
 request needs the `X-NW-CSRF` header, and responses carry a strict CSP.
 
-The cookie is not marked `Secure` while the ALB serves plain HTTP
-(`NW_COOKIE_SECURE=false`). See the runbook for switching to HTTPS.
+The cookie is `Secure` and responses send HSTS (`NW_COOKIE_SECURE=true`);
+the ALB terminates TLS 1.2/1.3 with an ACM certificate and redirects HTTP.
 
 ## Network
 
-- The ALB security group allows port 80 only from the configured `/32`
-  addresses (`alb.ingress.kubernetes.io/inbound-cidrs`).
+- The ALB security group allows ports 80 and 443 only from the configured
+  `/32` addresses (`alb.ingress.kubernetes.io/inbound-cidrs`).
 - NetworkPolicies (enforced by the VPC CNI) deny all traffic by default, then
   allow: DNS to CoreDNS, the Pod Identity agent (`169.254.170.23:80`), HTTPS
   to public addresses (DynamoDB gateway endpoint, Bedrock and STS through NAT),
@@ -76,5 +76,4 @@ The cookie is not marked `Secure` while the ALB serves plain HTTP
 
 - The workspace runs one replica: per-case locks and the login rate limiter
   are in process memory. Move them to DynamoDB before scaling out.
-- HTTP only until a DNS name and certificate exist.
 - The data is synthetic; `NW_BUSINESS_DATE` pins the dataset's "today".
