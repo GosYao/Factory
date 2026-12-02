@@ -1,13 +1,14 @@
-"""Keep one GitHub issue per actionable root cause, in step with the queue.
+"""Keep one GitHub issue per open root cause, in step with the queue.
 
     python -m security.issues [--queue .security/queue/queue.json] [--dry-run]
 
 Each issue body starts with a hidden marker naming its root-cause key, so
-reruns update the same issue instead of opening another. Fix-now and fix-soon
-items get issues; backlog items stay in the report. An open issue whose root
-cause is no longer actionable is closed with the reason: closed by computed
-evidence, accepted by a person, fixed (no longer reported), or moved to the
-backlog by its score. Uses the gh CLI with GH_TOKEN.
+reruns update the same issue instead of opening another. Every open, ranked
+root cause gets an issue labelled with its tier (fix now, fix soon, backlog);
+when a score crosses a tier boundary the title and label move with it. An
+open issue whose root cause is no longer open is closed with the reason:
+closed by computed evidence, accepted by a person, or fixed (no longer
+reported). Uses the gh CLI with GH_TOKEN.
 """
 from __future__ import annotations
 
@@ -26,9 +27,10 @@ LABELS = {
     "security": ("b60205", "Security queue item (managed by security/issues.py)"),
     "security:fix-now": ("b60205", "Risk 70+: fix within 2 days"),
     "security:fix-soon": ("d93f0b", "Risk 40-69: fix within 14 days"),
+    "security:backlog": ("c5def5", "Risk below 40: tracked, no deadline"),
     "security:fix": ("0e8a16", "Ask Droid to open a verified fix PR for this item"),
 }
-TIER_LABEL = {"fix now": "security:fix-now", "fix soon": "security:fix-soon"}
+TIER_LABEL = {"fix now": "security:fix-now", "fix soon": "security:fix-soon", "backlog": "security:backlog"}
 MARKER = re.compile(r"<!-- northwind-security:(.+?) -->")
 
 
@@ -49,8 +51,6 @@ def plan(queue: dict, existing: list[dict]) -> list[tuple]:
     for key, row in rows.items():
         cause = causes[key]
         tier = cause["score"]["tier"]
-        if tier not in TIER_LABEL:
-            continue
         title = f"[{tier}] {cause['title']}"[:240]
         body = report.cause_markdown(cause, row) + f"\n_Updated by the security queue at {queue['generated']} " \
                f"for {report.subject(queue)}. Label `security:fix` to have Droid open a verified fix PR._\n"
@@ -62,15 +62,13 @@ def plan(queue: dict, existing: list[dict]) -> list[tuple]:
                 or TIER_LABEL[tier] not in {l["name"] for l in issue.get("labels", [])}:
             actions.append(("update", issue["number"], key, title, body, labels, ""))
     for key, issue in by_key.items():
-        if key in rows and causes[key]["score"]["tier"] in TIER_LABEL:
+        if key in rows:
             continue
         cause = causes.get(key)
         if cause is None:
             why = "no scanner or Droid check reports this root cause any more, so it is treated as fixed"
-        elif cause["status"] != "open":
-            why = f"closed by evidence: {cause['status']}: {cause['reason']}"
         else:
-            why = f"its risk is now {cause['score']['risk']} (backlog); it stays in the queue report"
+            why = f"closed by evidence: {cause['status']}: {cause['reason']}"
         actions.append(("close", issue["number"], key, issue["title"], "", [], f"Closed by the security queue: {why}."))
     return actions
 
