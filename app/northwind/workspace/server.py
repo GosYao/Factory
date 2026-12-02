@@ -6,6 +6,7 @@ It has no access to the customer datasets or to Bedrock; only the agents do.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import threading
 import time
@@ -13,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -105,7 +106,7 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         if settings.cookie_secure:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if path.startswith("/api/") or path == "/":
+        if path.startswith(("/api/", "/internal/")) or path == "/":
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -133,6 +134,16 @@ def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
         if not case or case["meta"]["agent"] not in (user.get("agents") or []):
             raise HTTPException(status_code=404, detail="case not found")
         return case
+
+    @app.get("/internal/v1/cases/{agent}/{case_id}")
+    def agent_case(agent: str, case_id: str, authorization: str = Header(default="")) -> dict:
+        expected = f"Bearer {settings.agent_token}"
+        if not settings.agent_token or not hmac.compare_digest(authorization.encode(), expected.encode()):
+            raise HTTPException(status_code=401, detail="unauthorized")
+        meta = store.case_meta(case_id)
+        if agent not in AGENTS or not meta or meta.get("agent") != agent:
+            raise HTTPException(status_code=404, detail="case not found")
+        return {k: meta.get(k) for k in ("id", "title", "scope", "customer")}
 
     # health ----------------------------------------------------------------
     @app.get("/healthz")
