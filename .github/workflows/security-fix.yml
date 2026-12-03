@@ -129,7 +129,8 @@ jobs:
           else
             msg="Droid could not produce a verified fix. The verifier's gates are in the workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi
-          gh issue comment "${{ github.event.issue.number }}" --body "$msg"
+          # --repo: this step also runs when an early step failed and the checkout was skipped.
+          gh issue comment "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --body "$msg"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
