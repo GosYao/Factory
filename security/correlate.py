@@ -155,6 +155,21 @@ def spawns_processes(root: Path = ROOT) -> list[str]:
     return hits
 
 
+def covers(match: dict, cause: RootCause) -> bool:
+    """An acceptance closes a cause only if it covers every signal in it.
+
+    A cause can hold several files (misconfigurations are grouped by directory)
+    and later scans can add signals to it, so matching any one signal would
+    silently accept findings the person never saw. "message", when given, pins
+    the exact text the scanner reported, so a new hit in the same file reopens it.
+    """
+    def covered(s: Signal) -> bool:
+        return (match.get("rule") in (None, cause.control, f"{s.source}:{s.rule}")
+                and match.get("path") in (None, s.path)
+                and match.get("message") in (None, s.message))
+    return bool(cause.signals) and all(covered(s) for s in cause.signals)
+
+
 def apply_evidence(causes: list[RootCause], graph: Graph, runtime: dict | None, root: Path = ROOT,
                    today: date | None = None) -> None:
     today = today or date.today()
@@ -167,10 +182,7 @@ def apply_evidence(causes: list[RootCause], graph: Graph, runtime: dict | None, 
         paths = cause.paths
         # accepted risk first: it is a person's decision and outranks everything computed.
         for entry in accepted:
-            m = entry["match"]
-            rule_ok = m.get("rule") in (None, cause.control, *[f"{s.source}:{s.rule}" for s in cause.signals])
-            path_ok = m.get("path") in (None, *paths)
-            if rule_ok and path_ok and date.fromisoformat(entry["expires"]) >= today:
+            if covers(entry["match"], cause) and date.fromisoformat(entry["expires"]) >= today:
                 cause.status, cause.reason = ACCEPTED, (
                     f"accepted by {entry['approved_by']} on {entry['approved_on']} until {entry['expires']}: "
                     f"{entry['rationale']}")

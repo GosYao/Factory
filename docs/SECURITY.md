@@ -56,7 +56,7 @@ closed only by computed evidence:
 - **not deployed**: the path is in no image or manifest (`security/policy/assets.json`);
 - **not applicable**: the rendered manifests contradict the finding;
 - **not loaded**: the staging runtime probe shows no app process loads the package, and the app starts no other processes;
-- **accepted risk**: a person recorded it in `security/policy/accepted-risks.json` with an owner, reason and expiry.
+- **accepted risk**: a person recorded it in `security/policy/accepted-risks.json` with an owner, reason and expiry. The entry must match every signal in the root cause (rule or control, and optionally path and the exact scanner message), so a new file or a new hit under the same cause reopens it.
 
 Runtime evidence is used only when every package version Trivy reported in
 the image matches what the staging pods had installed, all three roles were
