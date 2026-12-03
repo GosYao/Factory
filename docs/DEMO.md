@@ -125,11 +125,22 @@ plausible feature, seeded on purpose.
 - **The ranked-queue comment on the PR:** 80.0, fix now. That's S 0.8 ·
   E 1.0 (demonstrated, no precondition) · B 1.0 · X 1.0 (internet-facing,
   and the public demo login is enough) · C 1.0.
+- **Factory's Droid security review** (`droid security review (advisory)`,
+  `grok-4.7`): it found the same bug from the diff alone. Its inline comment
+  on `app/northwind/workspace/server.py` reads *Approval body redirects the
+  stored action's order and team*, P1, Security: High, CWE-639, with a
+  suggested fix and a regression test to write. Its guidelines state the
+  app's general rules (agents are read-only, a person approves the stored
+  action) but say nothing about this change.
+- **The same queue comment** lists the review's finding as its own row:
+  20.0, backlog (S 0.8 · E 0.5 · B 1.0 · X 1.0 · C 0.5). A model's claim
+  alone stays in the backlog. Droid's check reproduced the attack, and that
+  is what puts it in fix now.
 
 **Say:** the incumbent tools were right about what they cover, and this bug
-was outside it. Droid's checks attack the agent layer and the approval flow
-the way an attacker would, so the finding is a reproduction, not a pattern
-match.
+was outside it. Two independent detectors caught it: a model reading the
+diff, and Droid's checks attacking the approval flow the way an attacker
+would. The queue trusts the reproduction, not the claim.
 
 **FortiCNAPP:** the red FortiCNAPP checks on PRs come from another scanner
 already in this organization's pipeline.
@@ -230,7 +241,11 @@ test wiring only.
   confidence 0.5 and stay in the backlog until a Droid probe reproduces them
   or another source reports the same problem. The targeted checks are what
   turn a claim into evidence.
-- **Is production fixed, then?** Not until a release. Production still runs
+- **Why are the review's finding and the check's finding two rows on #10?**
+  Root causes are grouped by control and place. The review names a CWE, the
+  check names a property, so the queue can't yet tell they're the same bug.
+  Linking a model's claim to a reproduction in the same code is the next
+  step; until then, a person sees both side by side.- **Is production fixed, then?** Not until a release. Production still runs
   the image deployed before #3 and #5 merged. Shipping them is the
   release step: `release.yml`, the sign-off report, then `@garymax-cloud`'s
   approval on the `production` environment.
