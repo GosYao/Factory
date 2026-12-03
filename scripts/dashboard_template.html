@@ -125,6 +125,13 @@ footer { color: var(--faint); font-size: 12px; margin-top: 24px; }
   </div>
 
   <section class="card">
+    <h2 id="compare-title"></h2>
+    <p class="sub">The same nightly run, read two ways: by the scanners' own severity, and after Droid's evidence, checks and ranking</p>
+    <div class="tw"><table id="compare"><thead><tr><th></th><th>Scanners alone (Trivy, Semgrep)</th><th>With Droid</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">Severity is the scanner's own rating. The scanners are right about what they report. Droid adds evidence about what is deployed and loaded, and checks no scanner runs; it never overrides the gate.</p>
+  </section>
+
+  <section class="card">
     <h2 id="queue-title"></h2>
     <p class="sub">Risk = 100 × S × E × B × X × C. 70+ fix now (2 days), 40–69 fix soon (14 days), below 40 backlog. Rows are in the order used; hover a bar for its factors.</p>
     <div class="legend">
@@ -182,7 +189,7 @@ const f = D.funnel, src = D.source;
 const when = new Date(src.generated);
 const whenText = when.toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 
-$("#headline").textContent = `${f.raw_signals} scanner signals, ${f.actionable} that need action today`;
+$("#headline").textContent = `${f.raw_signals} signals, ${f.actionable} that need action today`;
 $("#subline").append("NorthWind Bank security loop · ", el("a", { href: `${src.repo}/tree/${src.head}` }, `${src.branch} @ ${src.head}`),
   " · ", el("a", { href: src.run_url }, `nightly run, ${whenText}`),
   " · gates: " + D.gates.map((g) => `${g.label.split(" ")[0]} ${g.status === "clean" ? "pass" : g.status}`).join(", "));
@@ -271,6 +278,31 @@ Object.entries(f.closed_by_evidence).sort((a, b) => b[1] - a[1]).forEach(([why, 
   $("#closed-legend").append(el("span", {}, el("span", { class: "sw", style: `background:${cColors[i % 4]}` }), `${why} (${n})`));
 });
 for (const c of D.closed) $("#closed-list").append(el("li", {}, `${c.title}: ${c.why}`));
+
+// Scanners alone vs with Droid
+(function compare() {
+  const c = D.compare, h = c.high, sev = c.severity;
+  const tierText = (t) => Object.entries(t).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(", ") || "none open";
+  const gates = D.gates.map((g) => `${g.label.split(" ")[0]} ${g.status === "clean" ? "pass" : g.status}`).join(", ");
+  const fa = c.first_actionable, sd = D.seeded;
+  const KIND = { agent: "agent boundary", abuse: "red-team", posture: "network and cluster posture", iam: "IAM intent", code: "code review", secret: "secrets" };
+  $("#compare-title").textContent = `Scanners alone: ${sev.CRITICAL + sev.HIGH} High or Critical findings. With Droid: ${f.actionable} actionable`;
+  const link = (href, txt) => el("a", { href }, txt);
+  const rows = [
+    ["Pass/fail gate (source tree)", gates, "Unchanged: the gate's verdict stands"],
+    ["Findings to look at (tree and deployed image)", `${c.scanner_unique} unique (${c.scanner_raw} raw), each triaged by hand`,
+      `${c.scanner_causes} root causes: ${c.scanner_closed} closed by evidence, ${c.scanner_causes - c.scanner_closed} ranked (${tierText(c.scanner_tiers)})`],
+    ["Rated High or Critical", `${sev.HIGH} High, ${sev.CRITICAL} Critical (also ${sev.MEDIUM} Medium, ${sev.LOW} Low, ${sev.UNKNOWN} unrated)`,
+      `${h.causes} root causes: ${h.closed_causes} closed by evidence (${h.closed_signals} of the ${h.signals} findings), ${tierText(h.tiers)}${h.max_risk != null ? `, highest risk ${h.max_risk.toFixed(1)}` : ""}`],
+    ["Found only by Droid", "Not reported", el("span", { title: c.droid_only.titles.join("\n") },
+      `${c.droid_only.causes} root causes on main (${c.droid_only.kinds.map((k) => KIND[k] || k).join(", ")}), ${tierText(c.droid_only.tiers)}`)],
+    ["Actionable on the first run", "Not reported", el("span", {}, link(`${src.repo}/issues/${fa.issue}`, `#${fa.issue}`),
+      ` ${fa.title}: ${fa.tier} ${fa.risk}, from the ${fa.source} alone; fixed by `, link(`${src.repo}/pull/${fa.pr}`, `#${fa.pr}`))],
+    [el("span", {}, "Logic bug seeded in ", link(`${src.repo}/pull/${sd.pr}`, `#${sd.pr}`)), "Semgrep and Trivy pass (FortiCNAPP too)",
+      `Reproduced through the HTTP endpoint: ${sd.tier} ${sd.risk.toFixed(1)}. The PR security review flagged it too: ${sd.review.tier} ${sd.review.risk.toFixed(1)}, an unproven claim`],
+  ];
+  for (const [q, a, d] of rows) $("#compare tbody").append(el("tr", {}, el("td", { style: "color:var(--muted)" }, q), el("td", {}, a), el("td", {}, d)));
+})();
 
 // Ranked queue
 $("#queue-title").textContent = `${f.open} open items: ${Object.entries(f.tiers).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(", ")}` +

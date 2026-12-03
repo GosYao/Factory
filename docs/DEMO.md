@@ -33,11 +33,11 @@ or the architecture diagram at the top of `docs/SECURITY.md`.
   Droid never overrides them.
 - Droid adds signals, evidence, ranking, verified fixes and the release
   sign-off.
-- Four model stages use four different model families, none from the code's
-  author (Anthropic). `security/policy/lineage.json` enforces this before any
-  model runs.
+- Five model stages use four model families, none from the code's author
+  (Anthropic), and none checks a stage from its own family.
+  `security/policy/lineage.json` enforces this before any model runs.
 
-## 2. Signals to an actionable list (3 min)
+## 2. Signals to an actionable list (4 min)
 
 **Open:** the [nightly run on `main`](https://github.com/GosYao/Factory/actions/runs/46968937408)
 and scroll to its summary (the queue report).
@@ -56,7 +56,6 @@ and scroll to its summary (the queue report).
 
 - The one actionable item was fixed by #3. On the next nightly run, no Droid
   check reported it anymore, so the queue closed issue #4 on its own.
-
 - Nothing is closed by opinion. The 21 closures each carry evidence: 18 Debian
   packages that no app process loads, measured by a probe in the staging pods.
   Two are in code that isn't deployed, and one doesn't apply to the rendered
@@ -65,6 +64,34 @@ and scroll to its summary (the queue report).
   `security/policy/accepted-risks.json`, with an owner and an expiry.
 - Ask: "How long would your team spend triaging 264 findings? Here, one needed
   action, and it is already fixed."
+
+**Show the comparison:** the "Scanners alone" card on the dashboard. It reads
+the same nightly run on `main` two ways:
+
+| | Scanners alone (Trivy, Semgrep) | With Droid |
+| --- | --- | --- |
+| Pass/fail gate (source tree) | pass | unchanged; the gate's verdict stands |
+| Findings to look at (tree and deployed image) | 251 unique (259 raw) | 35 root causes: 21 closed by evidence, 14 backlog |
+| Rated High or Critical | 56 High, 0 Critical | 10 root causes: 5 closed (11 of the 56 findings: packages no app process loads), 5 backlog, highest risk 28.0 |
+| Found only by Droid | not reported | 4 root causes (network and cluster posture, red-team), all backlog |
+| Actionable on the first run, 2 Dec | not reported | issue #4, fix soon 43.2, from Droid's agent-boundary check alone; fixed by #3 |
+| Logic bug seeded in #10 | Semgrep and Trivy pass | fix now 80.0, reproduced through the HTTP endpoint (step 4) |
+
+**Say:**
+
+- Same findings, different order. Severity is the scanner's own rating, and
+  the scanners are right about what they report.
+- The gate passes. It judges the source tree: any Semgrep OWASP finding, or a
+  High or Critical Trivy finding with a fix available. 54 of the 56 High
+  findings are Debian packages in the deployed image, which the full scan
+  reports and the gate doesn't judge. Someone still has to read them before
+  signing off.
+- Droid groups those 56 into 10 root causes. It closes 5 with a runtime
+  measurement, and it scores the other 5 by exploitability, reach and
+  exposure. The highest score is 28.0 (openssl, util-linux and libzstd), all
+  in the backlog; step 3 shows why.
+- The only item that needed action, on either run, came from a check no
+  scanner runs.
 
 ## 3. Prioritization you can recompute by hand (3 min)
 
