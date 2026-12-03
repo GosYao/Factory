@@ -245,7 +245,8 @@ test wiring only.
   Root causes are grouped by control and place. The review names a CWE, the
   check names a property, so the queue can't yet tell they're the same bug.
   Linking a model's claim to a reproduction in the same code is the next
-  step; until then, a person sees both side by side.- **Is production fixed, then?** Not until a release. Production still runs
+  step; until then, a person sees both side by side.
+- **Is production fixed, then?** Not until a release. Production still runs
   the image deployed before #3 and #5 merged. Shipping them is the
   release step: `release.yml`, the sign-off report, then `@garymax-cloud`'s
   approval on the `production` environment.
