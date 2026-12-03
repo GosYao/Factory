@@ -1,5 +1,5 @@
 {
-  "_doc": "Risks a person accepted, with the reason. Only people edit this file (code owner review). Matching is by control or rule and path; an entry past its expiry no longer applies.",
+  "_doc": "Risks a person accepted, with the reason. Only people edit this file (code owner review). Match by control or rule, and optionally path and the exact scanner message. An entry closes a root cause only if it matches every signal in it, and an entry past its expiry no longer applies.",
   "accepted": [
     {
       "match": {"rule": "droid:demo-credentials-published", "path": "app/northwind/synthetic.py"},
@@ -9,8 +9,12 @@
       "expires": "2027-03-31"
     },
     {
-      "match": {"rule": "trivy:KSV-01010", "path": "deploy/k8s/base.yaml"},
-      "rationale": "Trivy flags the keys LOG_LEVEL and NW_DEMO_SITE_DAILY in ConfigMap northwind-config by name only. Their values are INFO and 500: a log level and the public demo's daily run cap, neither of which is secret. Revisit if a key is added to this ConfigMap.",
+      "match": {
+        "rule": "trivy:KSV-01010",
+        "path": "deploy/k8s/base.yaml",
+        "message": "ConfigMap 'northwind-config' in 'northwind' namespace stores sensitive contents in key(s) or value(s) '{\"LOG_LEVEL\", \"NW_DEMO_SITE_DAILY\"}'"
+      },
+      "rationale": "No key-name pattern in the check matches. Its passport-number pattern ^[A-Z0-9<]{3,20}$ matches the values of LOG_LEVEL (INFO) and NW_DEMO_SITE_DAILY (500) in ConfigMap northwind-config: a log level and the public demo's daily run cap, neither of which is secret. The scanner message is pinned, so this acceptance stops applying if Trivy flags any other key or value in this ConfigMap, or a ConfigMap in another file under deploy/k8s.",
       "approved_by": "GosYao",
       "approved_on": "2026-12-03",
       "expires": "2027-03-31"

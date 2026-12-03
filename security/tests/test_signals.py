@@ -120,6 +120,25 @@ class Evidence(unittest.TestCase):
         self.assertEqual(self.run_evidence([s])[0].status, ACCEPTED)
         self.assertEqual(self.run_evidence([s], today=date(2027, 4, 1))[0].status, OPEN)
 
+    def configmap_hit(self, path="deploy/k8s/base.yaml", keys='"LOG_LEVEL", "NW_DEMO_SITE_DAILY"'):
+        return Signal(source="trivy", rule="KSV-01010", severity="MEDIUM", kind="misconfig",
+                      title="ConfigMap with sensitive content", path=path,
+                      message=f"ConfigMap 'northwind-config' in 'northwind' namespace stores sensitive contents "
+                              f"in key(s) or value(s) '{{{keys}}}'")
+
+    def test_accepted_configmap_hit_is_accepted(self):
+        [c] = self.run_evidence([self.configmap_hit()])
+        self.assertEqual(c.status, ACCEPTED)
+
+    def test_acceptance_does_not_cover_a_new_key_in_the_same_configmap(self):
+        [c] = self.run_evidence([self.configmap_hit(keys='"DB_PASSWORD", "LOG_LEVEL", "NW_DEMO_SITE_DAILY"')])
+        self.assertEqual(c.status, OPEN)
+
+    def test_acceptance_does_not_cover_another_file_grouped_into_the_same_cause(self):
+        [c] = self.run_evidence([self.configmap_hit(), self.configmap_hit(path="deploy/k8s/workspace.yaml")])
+        self.assertEqual(c.key, "trivy:KSV-01010|deploy/k8s")
+        self.assertEqual(c.status, OPEN)
+
 
 class ReachGraph(unittest.TestCase):
     @classmethod
