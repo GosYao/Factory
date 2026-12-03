@@ -67,6 +67,25 @@ class Score(unittest.TestCase):
             self.assertTrue(str(score["factors"][k][1]))
 
 
+class ModelClaims(unittest.TestCase):
+    def review_cause(self, severity="CRITICAL", demonstrated=False, also=None):
+        s = Signal(source="droid-review", rule="CWE-639", severity=severity, kind="code", title="t",
+                   path="app/northwind/workspace/server.py", demonstrated=demonstrated)
+        return RootCause(key="k", kind="code", control="droid-review:CWE-639", title="t",
+                         signals=[s] + ([also] if also else []), components=["workspace"])
+
+    def test_a_model_review_alone_stays_in_the_backlog(self):
+        score = ranking.score(self.review_cause(), graph(), FakeIntel())
+        self.assertEqual(score["factors"]["C"][0], ranking.MODEL_CLAIM_C)
+        self.assertEqual(score["tier"], "backlog")
+
+    def test_another_source_or_a_demonstration_raises_confidence(self):
+        semgrep = Signal(source="semgrep", rule="r", severity="HIGH", kind="code", title="t",
+                         path="app/northwind/workspace/server.py")
+        self.assertEqual(ranking.confidence(self.review_cause(also=semgrep))[0], 0.95)
+        self.assertEqual(ranking.confidence(self.review_cause(demonstrated=True))[0], 1.0)
+
+
 class Merge(unittest.TestCase):
     def setUp(self):
         self.ranked = ranking.rank([cause("a", "CRITICAL", demonstrated=True), cause("b", "HIGH", demonstrated=True),
@@ -135,6 +154,7 @@ class Lineage(unittest.TestCase):
         self.assertEqual(stages["fix"]["family"], "openai")
         self.assertEqual(stages["verify"]["family"], "xai")
         self.assertEqual(stages["redteam"]["family"], "moonshot")
+        self.assertEqual(stages["security_review"]["family"], "xai")
 
     def test_an_author_family_model_is_refused(self):
         _, problems = droid.lineage(self.tree(fix="claude-sonnet-5"))
@@ -147,6 +167,12 @@ class Lineage(unittest.TestCase):
     def test_an_unknown_family_is_refused(self):
         _, problems = droid.lineage(self.tree(triage="inkling"))
         self.assertTrue(any("not in a known family" in p for p in problems))
+
+    def test_the_security_review_differs_from_the_author_and_the_fixer(self):
+        _, problems = droid.lineage(self.tree(**{"security-review": "claude-opus-5-5"}))
+        self.assertTrue(any("security_review" in p and "author" in p for p in problems))
+        _, problems = droid.lineage(self.tree(**{"security-review": "gpt-6.1-sol"}))
+        self.assertTrue(any("security_review" in p and "fix" in p for p in problems))
 
     def test_red_team_differs_from_the_agents_it_attacks(self):
         _, problems = droid.lineage(self.tree(redteam="claude-haiku-5-5"))

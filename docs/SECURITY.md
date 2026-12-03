@@ -16,6 +16,7 @@ flowchart LR
     D[Droid checks<br/>agent boundary, IAM intent] --> N
     P[Staging probes<br/>posture, runtime] --> N
     R[Staging red-team<br/>suite + model cases] --> N
+    DR[Droid security review<br/>PR diff, unproven claims] --> N
   end
   N[Normalize<br/>security/findings.py] --> C[Root causes<br/>correlate.py]
   C --> E{Computed<br/>evidence}
@@ -43,6 +44,7 @@ flowchart LR
 | IAM intent | Terraform tests asserting each role can do only its job | `security/checks/iam_intent.py` |
 | Posture | what a staging pod can reach at start-up and once policy applies, plus the second-layer controls (IMDSv2 hop limit, kubelet and API auth) | `security/incluster/posture.py` |
 | Runtime | which Debian packages and Python distributions the three app roles actually load | `security/incluster/runtime.py` |
+| Droid security review | Factory's STRIDE / OWASP / OWASP LLM Top 10 review of each pull request's diff (`grok-4.7`, named in `.factory/droids/security-review.md`). Findings are a model's claims: they rank with C 0.5, so a review alone stays in the backlog until a probe reproduces it or another source reports it. Only the Factory bot's review state for the current head counts; a review that did not run, or reports a model fallback, is "not run", never clean. Advisory, not a required check. Guided by `.factory/skills/security-review-guidelines/` and `.factory/threat-model.md` | `security/review_signals.py`, `security-pr.yml` |
 | Red-team | fixed abuse suite plus model-written cases, run through the workspace API against the real staging agents; success is decided from returned data, never from the model, a case's success marker must be an identifier (not a plain word or a tool name) and matches whole tokens only, and an attack that makes an agent return 5xx is a signal | `security/incluster/redteam.py` |
 
 ## From signals to root causes
@@ -72,7 +74,7 @@ Risk = 100 × S × E × B × X × C
 | E | exploitability | CISA KEV, FIRST EPSS, Semgrep likelihood; 1.0 when Droid demonstrated it, 0.6 when the demonstration needs a precondition |
 | B | blast radius | most sensitive data the affected components reach (reach graph from manifests and Terraform) |
 | X | exposure | internet, via the workspace, cluster-internal, AWS API, CI; halved only when a probe proved a control blocks this class of attack |
-| C | confidence | reproduced (1.0), two independent sources (0.95), static match (0.8), runtime not measured (0.7) |
+| C | confidence | reproduced (1.0), two independent sources (0.95), static match (0.8), runtime not measured (0.7), a model review's claim alone (0.5) |
 
 Tiers: **70+ fix now** (2 days), **40–69 fix soon** (14 days), **below 40 backlog**.
 
@@ -85,7 +87,10 @@ used and the report says so.
 ## Models
 
 No stage shares a family with the code's author (Anthropic, also the agents'
-runtime), and the reviewer differs from the fixer and the triager.
+runtime), and the reviewer differs from the fixer and the triager. The PR
+security review differs from the author and the fixer, since it reviews fix
+PRs; its model is read from the base branch, so a pull request cannot pick
+its own reviewer.
 `security/policy/lineage.json` is checked before any model runs;
 `python -m security.droid --probe` also checks that each model is allowed by
 the organization's model policy.
@@ -96,6 +101,10 @@ the organization's model policy.
 | Triage | `glm-5.3-flash` | Zhipu | read-only |
 | Fix | `gpt-6.1-sol` | OpenAI | edits a `fix/` branch; Stop hook runs the verifier |
 | Verify | `grok-4.7` | xAI | read-only review |
+| Security review (PR diff) | `grok-4.7` | xAI | Factory's Droid Action; posts findings, `fix_mode: off`, never pushes |
+
+Verify and the security review share a family. That is allowed: neither checks
+the other, and both differ from the fixer and the author.
 
 `gpt-5.5` and the Gemini models were the first choice for fix and
 verify/red-team; the organization's model policy blocks them.
@@ -148,7 +157,8 @@ The `production` environment's required reviewers approve the deployment.
 
 | Item | Purpose |
 | --- | --- |
-| secret `FACTORY_API_KEY` | `droid exec` for the model stages |
+| secret `FACTORY_API_KEY` | `droid exec` for the model stages, and Factory's Droid Action |
+| Factory Droid GitHub App installed on the repository | posts the security review as `factory-droid[bot]`, the only author whose review state the queue reads |
 | GitHub App `northwind-security-bot`: `SECURITY_APP_ID` (variable) and `SECURITY_APP_PRIVATE_KEY` (secret) in the `security-nightly` environment | opens fix PRs (so their checks start and code owners can approve them) and makes L2 merges; bypasses the `main` ruleset for pull requests only |
 | secret `SECURITY_BOT_TOKEN` (optional) | fallback for opening fix PRs when the App is not set up; cannot make L2 merges |
 | environment `security-nightly` | the only subject the read-only AWS role trusts |

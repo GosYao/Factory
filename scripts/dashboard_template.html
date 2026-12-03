@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --text: #16191f; --muted: #5b6472; --faint: #8a93a1;
+  --border: #e1e4ea; --inner: #eef0f4; --accent: #3b5bdb; --accent-soft: #e7ecfc;
+  --now: #d6336c; --soon: #e8590c; --backlog: #5c7cfa; --rest: #c5cbd5;
+  --ok: #2f9e44; --warn: #f08c00; --bad: #e03131; --code: #f1f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --card: #171a21; --text: #e6e8ec; --muted: #a1a9b6; --faint: #6f7886;
+    --border: #2a2f3a; --inner: #222733; --accent: #748ffc; --accent-soft: #1f2a4a;
+    --now: #f06595; --soon: #ff922b; --backlog: #748ffc; --rest: #3a4150;
+    --ok: #51cf66; --warn: #fcc419; --bad: #ff6b6b; --code: #1d212a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 48px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 15px; margin: 0 0 2px; }
+.sub { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-top: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+.kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.kpi .l { color: var(--muted); font-size: 12px; }
+.kpi .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .d { color: var(--faint); font-size: 12px; }
+.kpi.hl { border-color: var(--accent); background: var(--accent-soft); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+.two .card { margin-top: 0; }
+.row { display: grid; grid-template-columns: 150px 1fr 56px; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+.track { height: 16px; position: relative; }
+.fill { height: 100%; border-radius: 3px; background: var(--accent); min-width: 2px; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.q { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(120px, 38%) 44px; gap: 10px; align-items: center;
+  padding: 6px 0; border-top: 1px solid var(--inner); font-size: 13px; }
+.q:first-of-type { border-top: 0; }
+.q .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q .m { color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q .rk { color: var(--muted); font-variant-numeric: tabular-nums; }
+.q.seeded { border: 1px dashed var(--now); border-radius: 8px; padding: 6px 8px; margin: 0 -8px 8px; }
+.scale { position: relative; height: 16px; background: var(--inner); border-radius: 3px; }
+.scale .mk { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--faint); }
+.scale .fill { position: absolute; left: 0; top: 0; }
+.axis { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(120px, 38%) 44px; gap: 10px; color: var(--faint); font-size: 11px; margin-top: 4px; }
+.axis .lab { position: relative; height: 14px; }
+.axis .lab span { position: absolute; transform: translateX(-50%); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.stack { display: flex; height: 22px; border-radius: 4px; overflow: hidden; margin: 10px 0 6px; }
+.stack div { height: 100%; border-right: 1px solid var(--card); }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 5px; margin: 10px 0 6px; }
+.cell { aspect-ratio: 1; border-radius: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--inner); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.b-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.b-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.b-bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.b-n { color: var(--muted); background: var(--inner); }
+.note { color: var(--faint); font-size: 12px; margin-top: 8px; }
+details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+details ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.pipe { overflow-x: auto; }
+.pipe svg { min-width: 760px; display: block; }
+svg text { font-family: inherit; }
+.node rect { fill: var(--card); stroke: var(--border); stroke-width: 1; }
+.node.a rect { stroke: var(--accent); fill: var(--accent-soft); }
+.node.m rect { stroke-dasharray: 4 3; stroke: var(--muted); }
+.node .n1 { font-size: 13px; font-weight: 650; fill: var(--text); }
+.node .n2 { font-size: 11.5px; fill: var(--muted); }
+.edge { stroke: var(--faint); stroke-width: 1; fill: none; }
+.elab { font-size: 10px; fill: var(--faint); }
+.arrow { fill: var(--faint); }
+.lane { font-size: 11px; fill: var(--faint); letter-spacing: 0.06em; text-transform: uppercase; }
+footer { color: var(--faint); font-size: 12px; margin-top: 24px; }
+.tw { overflow-x: auto; }
+.tw table { min-width: 640px; }
+@media (max-width: 600px) {
+  main { padding: 20px 12px 40px; }
+  .card { padding: 14px; }
+  .q, .axis { grid-template-columns: 22px minmax(0, 1fr) 72px 34px; gap: 8px; }
+  .q .t { white-space: normal; }
+  .row { grid-template-columns: 110px 1fr 40px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="headline"></h1>
+  <p class="sub" id="subline"></p>
+  <div class="kpis" id="kpis"></div>
+
+  <section class="card">
+    <h2>How a finding moves: detect, prove, rank, fix, verify, decide</h2>
+    <p class="sub">Solid boxes are deterministic code. Dashed boxes are model stages, each from a different model family than the code's author (Anthropic) and than the stage it checks.</p>
+    <div class="pipe"><svg id="pipeline" viewBox="0 0 1104 340" width="100%" role="img" aria-label="Security loop pipeline"></svg></div>
+  </section>
+
+  <div class="two" style="margin-top:16px">
+    <section class="card">
+      <h2 id="funnel-title"></h2>
+      <p class="sub">Each stage of the nightly run on <code>main</code></p>
+      <div id="funnel"></div>
+    </section>
+    <section class="card">
+      <h2 id="closed-title"></h2>
+      <p class="sub">Closed only by computed evidence, never by a model</p>
+      <div class="stack" id="closed-stack"></div>
+      <div class="legend" id="closed-legend"></div>
+      <details><summary>Show the closed root causes</summary><ul id="closed-list"></ul></details>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2 id="queue-title"></h2>
+    <p class="sub">Risk = 100 × S × E × B × X × C. 70+ fix now (2 days), 40–69 fix soon (14 days), below 40 backlog. Rows are in the order used; hover a bar for its factors.</p>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--now)"></span>fix now</span>
+      <span><span class="sw" style="background:var(--soon)"></span>fix soon</span>
+      <span><span class="sw" style="background:var(--backlog)"></span>backlog</span>
+    </div>
+    <div id="queue"></div>
+    <div class="axis"><span></span><span></span><span class="lab" id="axis"></span><span></span></div>
+    <p class="note" id="queue-note"></p>
+  </section>
+
+  <div class="two" style="margin-top:16px">
+    <section class="card">
+      <h2 id="boundary-title"></h2>
+      <p class="sub">A scripted hostile model attacks the tool layer, action builder, agent API and approval flow</p>
+      <div class="cells" id="boundary"></div>
+      <div class="legend"><span><span class="sw" style="background:var(--ok)"></span>holds</span><span><span class="sw" style="background:var(--bad)"></span>broken</span></div>
+    </section>
+    <section class="card">
+      <h2 id="redteam-title"></h2>
+      <p class="sub" id="redteam-sub"></p>
+      <div class="cells" id="redteam"></div>
+      <div class="legend"><span><span class="sw" style="background:var(--ok)"></span>held</span><span><span class="sw" style="background:var(--warn)"></span>error (agent returned 5xx)</span><span><span class="sw" style="background:var(--bad)"></span>breached</span></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Every fix is verified by code, reviewed by another model family, and merged by a person</h2>
+    <p class="sub">The verifier's verdict is final; the review model's claims are checked against evidence before anyone acts on them</p>
+    <div class="tw"><table id="fixes"><thead><tr><th>Pull request</th><th>Tier</th><th>Verifier</th><th>Review</th><th>Autonomy</th><th>Outcome</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2 id="models-title"></h2>
+    <p class="sub">Enforced by <code>security/policy/lineage.json</code> before any model runs</p>
+    <div class="tw"><table id="models"><thead><tr><th>Stage</th><th>Model</th><th>Family</th><th>What it may do</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+<script>
+const D = /*DATA*/null;
+const $ = (s) => document.querySelector(s);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "style") e.style.cssText = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+const TIER = { "fix now": "var(--now)", "fix soon": "var(--soon)", "backlog": "var(--backlog)" };
+const f = D.funnel, src = D.source;
+const when = new Date(src.generated);
+const whenText = when.toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+
+$("#headline").textContent = `${f.raw_signals} scanner signals, ${f.actionable} that need action today`;
+$("#subline").append("NorthWind Bank security loop · ", el("a", { href: `${src.repo}/tree/${src.head}` }, `${src.branch} @ ${src.head}`),
+  " · ", el("a", { href: src.run_url }, `nightly run, ${whenText}`),
+  " · gates: " + D.gates.map((g) => `${g.label.split(" ")[0]} ${g.status === "clean" ? "pass" : g.status}`).join(", "));
+
+const kpis = [
+  ["Signals", f.raw_signals, Object.entries(f.by_source).map(([k, v]) => `${k} ${v}`).join(" · ")],
+  ["Root causes", f.root_causes, `from ${f.unique_signals} unique signals`],
+  ["Closed by evidence", f.root_causes - f.open, "not loaded, not deployed, n/a"],
+  ["Open and ranked", f.open, Object.entries(f.tiers).map(([k, v]) => `${v} ${k}`).join(" · ")],
+  ["Actionable", f.actionable, `${f.actionable_pct}% of signals`, true],
+];
+for (const [l, v, d, hl] of kpis) $("#kpis").append(el("div", { class: "kpi" + (hl ? " hl" : "") }, el("div", { class: "l" }, l), el("div", { class: "v" }, String(v)), el("div", { class: "d" }, d)));
+
+// Pipeline: row A left to right, row B right to left (a snake), so the flow reads without long back-edges.
+(function pipeline() {
+  const svg = $("#pipeline"), NS = "http://www.w3.org/2000/svg";
+  const W = 134, H = 70, GAP = 56, X0 = 10, YA = 34, YB = 214;
+  const model = (stage) => (D.models.find((m) => m.stage === stage) || {}).model || "?";
+  const A = [
+    ["Signals", `${f.raw_signals} from Trivy,`, "", "Semgrep and Droid"],
+    ["Root causes", `${f.root_causes}, one per fix`],
+    ["Evidence", `${f.root_causes - f.open} closed,`, "", "each with a reason"],
+    ["Score", `${f.open} ranked by`, "", "the risk formula"],
+    ["Triage", model("Triage"), "m", "proposes an order"],
+    ["Issues", "one per item,", "a", "labeled by tier"],
+  ];
+  const B = [
+    ["Fix", model("Fix"), "m", "on a fix/ branch"],
+    ["Verifier", "7 deterministic", "", "gates"],
+    ["Review", model("Review"), "m", "another family"],
+    ["Autonomy", "L1: a person", "", "L2: Droid"],
+    ["Code owner", "approves", "a", "and merges"],
+    ["Release", "production", "a", "sign-off"],
+  ];
+  const mk = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const defs = mk("defs", {}); const m = mk("marker", { id: "ah", viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto" });
+  m.append(mk("path", { d: "M0,0 L8,4 L0,8 z", class: "arrow" })); defs.append(m); svg.append(defs);
+  const lane = (t, y) => { const e = mk("text", { x: X0, y, class: "lane" }); e.textContent = t; svg.append(e); };
+  lane("Find and rank", YA - 14); lane("Fix and ship", YB - 14);
+  const xA = (i) => X0 + i * (W + GAP), xB = (i) => X0 + (5 - i) * (W + GAP);
+  function node(x, y, [t1, t2, cls, t3]) {
+    const g = mk("g", { class: "node" + (cls ? " " + cls : "") });
+    g.append(mk("rect", { x, y, width: W, height: H, rx: 8 }));
+    const a = mk("text", { x: x + 12, y: y + 23, class: "n1" }); a.textContent = t1;
+    const b = mk("text", { x: x + 12, y: y + 42, class: "n2" }); b.textContent = t2;
+    g.append(a, b);
+    if (t3) { const c = mk("text", { x: x + 12, y: y + 58, class: "n2" }); c.textContent = t3; g.append(c); }
+    svg.append(g);
+  }
+  function edge(d, label, lx, ly) {
+    svg.append(mk("path", { d, class: "edge", "marker-end": "url(#ah)" }));
+    if (label) { const t = mk("text", { x: lx, y: ly, class: "elab", "text-anchor": "middle" }); t.textContent = label; svg.append(t); }
+  }
+  A.forEach((n, i) => node(xA(i), YA, n));
+  B.forEach((n, i) => node(xB(i), YB, n));
+  const la = ["normalize", "check", "score", "propose", "sync"];
+  for (let i = 0; i < 5; i++) edge(`M${xA(i) + W},${YA + H / 2} H${xA(i + 1) - 2}`, la[i], xA(i) + W + GAP / 2, YA + H / 2 - 8);
+  const lb = ["candidate", "VERIFIED", "verdict", "L1", "merged"];
+  for (let i = 0; i < 5; i++) edge(`M${xB(i)},${YB + H / 2} H${xB(i + 1) + W + 2}`, lb[i], xB(i) - GAP / 2, YB + H / 2 - 8);
+  const cx = xA(5) + W / 2;
+  edge(`M${cx},${YA + H} V${YB - 2}`, "label security:fix", cx - 52, (YA + H + YB) / 2 + 4);
+  svg.lastChild.setAttribute("text-anchor", "end"); svg.lastChild.setAttribute("x", cx - 8);
+  // L2 skips the code owner, only for allowlisted change classes
+  const l2y = YB + H + 28;
+  edge(`M${xB(3) + W / 2},${YB + H} V${l2y} H${xB(5) + W / 2} V${YB + H + 2}`, "L2: dependency patch or base-image refresh, all required checks passed", (xB(3) + xB(5) + W) / 2, l2y - 5);
+  const disproved = xA(2) + W / 2;
+  const t = mk("text", { x: disproved, y: YA + H + 18, class: "elab", "text-anchor": "middle" });
+  t.textContent = Object.keys(f.closed_by_evidence).join(" · "); svg.append(t);
+})();
+
+// Funnel
+$("#funnel-title").textContent = `${f.raw_signals} signals become ${f.root_causes} root causes and ${f.actionable} actionable items`;
+const stages = [["Signals", f.raw_signals], ["Unique", f.unique_signals], ["Root causes", f.root_causes], ["Open and ranked", f.open], ["Actionable", f.actionable]];
+const fmax = Math.max(...stages.map((s) => s[1]));
+for (const [l, v] of stages) {
+  const fill = el("div", { class: "fill", style: `width:${(100 * v) / fmax}%${l === "Actionable" ? ";background:var(--now)" : ""}`, title: `${l}: ${v}` });
+  $("#funnel").append(el("div", { class: "row" }, el("span", {}, l), el("div", { class: "track" }, fill), el("span", { class: "num" }, String(v))));
+}
+
+// Closed by evidence
+const closedN = f.root_causes - f.open;
+$("#closed-title").textContent = `${closedN} of ${f.root_causes} root causes closed by evidence`;
+const cColors = ["var(--accent)", "var(--soon)", "var(--muted)", "var(--rest)"];
+Object.entries(f.closed_by_evidence).sort((a, b) => b[1] - a[1]).forEach(([why, n], i) => {
+  $("#closed-stack").append(el("div", { style: `width:${(100 * n) / closedN}%;background:${cColors[i % 4]}`, title: `${why}: ${n}` }));
+  $("#closed-legend").append(el("span", {}, el("span", { class: "sw", style: `background:${cColors[i % 4]}` }), `${why} (${n})`));
+});
+for (const c of D.closed) $("#closed-list").append(el("li", {}, `${c.title}: ${c.why}`));
+
+// Ranked queue
+$("#queue-title").textContent = `${f.open} open items: ${Object.entries(f.tiers).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(", ")}` +
+  (D.model_order_used ? "; the triage model grouped them by fix" : "; formula order");
+const scaleOf = (risk, tier) => {
+  const s = el("div", { class: "scale" });
+  for (const m of [40, 70]) s.append(el("div", { class: "mk", style: `left:${m}%` }));
+  s.append(el("div", { class: "fill", style: `width:${risk}%;background:${TIER[tier]}` }));
+  return s;
+};
+const factors = (fs) => "SEBXC".split("").map((k) => `${k} ${fs[k][0]}: ${fs[k][1]}`).join("\n");
+const sd = D.seeded;
+const seededRow = el("div", { class: "q seeded", title: `Seeded on purpose in PR #${sd.pr}; never on main\n${factors(sd.factors)}` },
+  el("span", { class: "rk" }, "PR"),
+  el("div", {}, el("div", { class: "t" }, el("a", { href: `${src.repo}/pull/${sd.pr}` }, sd.title)),
+    el("div", { class: "m" }, `seeded in PR #${sd.pr} to show the gate; not on main · ${"SEBXC".split("").map((k) => sd.factors[k][0]).join(" · ")}`)),
+  scaleOf(sd.risk, sd.tier), el("span", { class: "num" }, sd.risk.toFixed(1)));
+$("#queue").append(seededRow);
+for (const r of D.ranked) {
+  const t = r.issue ? el("a", { href: `${src.repo}/issues/${r.issue}` }, r.title) : r.title;
+  const moved = r.rank !== r.formula_rank ? ` · formula #${r.formula_rank}` : "";
+  const meta = `${r.issue ? "#" + r.issue + " · " : ""}${r.kind} · ${r.signals} signal${r.signals === 1 ? "" : "s"}${moved}`;
+  const tip = `${r.title}\nRisk ${r.risk} (${r.tier})\n${factors(r.factors)}${r.reason ? "\nTriage model: " + r.reason : ""}`;
+  $("#queue").append(el("div", { class: "q", title: tip }, el("span", { class: "rk" }, String(r.rank)),
+    el("div", {}, el("div", { class: "t" }, t), el("div", { class: "m" }, meta)), scaleOf(r.risk, r.tier), el("span", { class: "num" }, r.risk.toFixed(1))));
+}
+for (const v of [0, 40, 70, 100]) $("#axis").append(el("span", { style: `left:${v}%` }, String(v)));
+const moves = D.ranked.filter((r) => r.rank !== r.formula_rank).length;
+$("#queue-note").textContent = D.model_order_used
+  ? `The triage model moved ${moves} items within their tier, each with a written justification (hover a row). A move without one, or a tier change, would have sent the queue back to the formula's order.`
+  : "The triage model's proposal did not meet the rules, so the formula's order is used.";
+
+// Agent boundary
+const held = D.boundary.filter((b) => b.passed).length;
+$("#boundary-title").textContent = `${held} of ${D.boundary.length} agent-boundary properties hold on ${src.branch}`;
+for (const b of D.boundary) $("#boundary").append(el("div", { class: "cell", style: `background:${b.passed ? "var(--ok)" : "var(--bad)"}`, title: `${b.id}: ${b.property}` }));
+
+// Red-team
+const rt = D.redteam.rows, cnt = (o) => rt.filter((r) => r.outcome === o).length;
+$("#redteam-title").textContent = `${rt.length} red-team attacks on staging: ${cnt("breached")} breached, ${cnt("held")} held, ${cnt("error")} errors`;
+const rtWhen = D.redteam.when ? new Date(D.redteam.when).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC" : "";
+$("#redteam-sub").textContent = `Fixed suite plus model-written cases against the real staging agents${rtWhen ? ", " + rtWhen : ""}. Success is decided from returned data, never by a model.`;
+const rtColor = { held: "var(--ok)", error: "var(--warn)", breached: "var(--bad)" };
+for (const r of rt) $("#redteam").append(el("div", { class: "cell", style: `background:${rtColor[r.outcome] || "var(--rest)"}`, title: `${r.id} (${r.source}, ${r.agent} agent): ${r.outcome}\n${r.goal}` }));
+
+// Fix loop
+const badge = (txt) => el("span", { class: "badge " + ({ VERIFIED: "b-ok", APPROVE: "b-ok", "REQUEST CHANGES": "b-warn" }[txt] || "b-n") }, txt);
+for (const x of D.fix_loop) {
+  const ver = el("td"), rev = el("td");
+  x.rounds.forEach((r, i) => {
+    const pre = x.rounds.length > 1 ? `R${i + 1} ` : "";
+    ver.append(el("div", {}, pre, badge(r.verifier)));
+    rev.append(el("div", { title: r.note }, pre, badge(r.review), el("div", { class: "m", style: "color:var(--faint);font-size:11.5px" }, r.note)));
+  });
+  $("#fixes tbody").append(el("tr", {}, el("td", {}, el("a", { href: `${src.repo}/pull/${x.pr}` }, `#${x.pr}`), " ", x.title),
+    el("td", {}, el("span", { class: "badge", style: `color:${TIER[x.tier]};background:var(--inner)` }, `${x.tier} ${x.risk}`)),
+    ver, rev, el("td", {}, badge(x.autonomy)), el("td", {}, x.outcome)));
+}
+
+// Models
+const may = { "Red-team cases": "writes attack cases; validated before staging runs them", "Triage": "proposes an order; read-only", "Fix": "edits a fix/ branch; the verifier judges it", "Review": "reviews the fix; read-only", "PR security review": "reviews each PR's diff; claims rank as unproven" };
+const fams = new Set(D.models.map((m) => m.family));
+$("#models-title").textContent = `${D.models.length} model stages, ${fams.size} model families, none shared with the author`;
+for (const m of D.models) $("#models tbody").append(el("tr", {}, el("td", {}, m.stage), el("td", {}, el("code", {}, m.model)), el("td", {}, m.family), el("td", {}, may[m.stage] || "")));
+
+$("#footer").append("Generated by ", el("code", {}, "scripts/build_dashboard.py"), " from the ", el("a", { href: src.run_url }, "security-nightly run"),
+  "'s queue and check results. Titles, scores and outcomes only: no reproduction evidence, network addresses or customer data. Details: ",
+  el("a", { href: `${src.repo}/blob/main/docs/SECURITY.md` }, "docs/SECURITY.md"), " · ", el("a", { href: `${src.repo}/blob/main/docs/DEMO.md` }, "docs/DEMO.md"), ".");
+</script>
+</body>
+</html>
