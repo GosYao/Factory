@@ -7,6 +7,13 @@
       "approved_by": "GosYao",
       "approved_on": "2026-12-02",
       "expires": "2027-03-31"
+    },
+    {
+      "match": {"rule": "trivy:KSV-01010", "path": "deploy/k8s/base.yaml"},
+      "rationale": "Trivy flags the keys LOG_LEVEL and NW_DEMO_SITE_DAILY in ConfigMap northwind-config by name only. Their values are INFO and 500: a log level and the public demo's daily run cap, neither of which is secret. Revisit if a key is added to this ConfigMap.",
+      "approved_by": "GosYao",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-31"
     }
   ]
 }
