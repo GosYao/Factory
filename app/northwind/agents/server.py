@@ -17,6 +17,7 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .. import querylog
 from ..datasets import ARCHIVE, DATASET_NAMES, ORDERS, Dataset
 from ..settings import Settings
 from . import runtime
@@ -46,6 +47,8 @@ def create_app(settings: Settings, datasets: dict[str, Dataset], bedrock: Any, s
     kind = settings.agent_kind
     app = FastAPI(title=f"northwind-{kind}-agent", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.workspace = workspace
+    querylog.install(app, settings.n_plus_one_threshold)
+    datasets = {name: querylog.TracedDataset(ds) for name, ds in datasets.items()}
     cache: dict[str, Any] = {}
     lock = threading.Lock()
 

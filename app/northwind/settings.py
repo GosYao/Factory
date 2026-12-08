@@ -46,3 +46,5 @@ class Settings:
     demo_enabled: bool = field(default_factory=lambda: _flag("NW_DEMO_ENABLED", False))
     demo_visitor_daily: int = field(default_factory=lambda: int(os.environ.get("NW_DEMO_VISITOR_DAILY", "15")))
     demo_site_daily: int = field(default_factory=lambda: int(os.environ.get("NW_DEMO_SITE_DAILY", "500")))
+    # Repeats of one read shape in a request that are logged as N+1 access; 0 turns the check off.
+    n_plus_one_threshold: int = field(default_factory=lambda: int(os.environ.get("NW_N_PLUS_ONE_THRESHOLD", "5")))
