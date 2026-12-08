@@ -17,14 +17,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-import boto3  # noqa: E402
-from botocore.exceptions import ClientError  # noqa: E402
+import boto3
+from botocore.exceptions import ClientError
 
-from northwind.datasets import _DENIED_CODES  # noqa: E402,F401
-from northwind.synthetic import STAFF, build_dataset  # noqa: E402
-from northwind.workspace.auth import generate_password, hash_password  # noqa: E402
-from northwind.workspace.seeding import ensure_demo_account, reset_cases  # noqa: E402
-from northwind.workspace.store import DynamoTable, Store  # noqa: E402
+from northwind.datasets import _DENIED_CODES  # noqa: F401
+from northwind.synthetic import STAFF, build_dataset
+from northwind.workspace.auth import generate_password, hash_password
+from northwind.workspace.seeding import ensure_demo_account, reset_cases
+from northwind.workspace.store import DynamoTable, Store
 
 SECRET = "{prefix}/staff-initial-credentials"
 _float_free = lambda item: json.loads(json.dumps(item))  # noqa: E731

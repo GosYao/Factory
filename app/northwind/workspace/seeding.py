@@ -1,7 +1,7 @@
 """Starting cases and accounts, shared by scripts/seed.py and the hourly reset job."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from ..synthetic import DEMO_ACCOUNT, DEMO_PASSWORD, seed_cases
 from . import auth
@@ -12,7 +12,7 @@ OWNERS = {"support": "A. Tremblay", "reporting": "M. Okafor"}
 
 def reset_cases(store: Store, reset: bool = True) -> int:
     """Recreate the starting cases. With ``reset=False``, only missing ones."""
-    base = datetime.now(timezone.utc)
+    base = datetime.now(UTC)
     cases = seed_cases()
     for i, case in enumerate(cases):
         if store.case(case["id"]) and not reset:

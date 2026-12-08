@@ -1,5 +1,4 @@
 """The score, the tiers, and when a model's proposed order may be used."""
-import json
 import shutil
 import tempfile
 import unittest

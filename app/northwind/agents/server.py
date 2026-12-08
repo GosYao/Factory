@@ -10,13 +10,14 @@ import logging
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .. import querylog
 from ..datasets import ARCHIVE, DATASET_NAMES, ORDERS, Dataset
 from ..settings import Settings
 from . import runtime
@@ -46,6 +47,8 @@ def create_app(settings: Settings, datasets: dict[str, Dataset], bedrock: Any, s
     kind = settings.agent_kind
     app = FastAPI(title=f"northwind-{kind}-agent", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.workspace = workspace
+    querylog.install(app, settings.n_plus_one_threshold)
+    datasets = {name: querylog.TracedDataset(ds) for name, ds in datasets.items()}
     cache: dict[str, Any] = {}
     lock = threading.Lock()
 
@@ -88,7 +91,7 @@ def create_app(settings: Settings, datasets: dict[str, Dataset], bedrock: Any, s
             "workload": settings.workload, "service_account": settings.service_account,
             "namespace": settings.namespace, "iam_role": role, "expected_role": settings.expected_role or None,
             "datasets": rows, "drift": drift, "model": settings.model_id,
-            "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "checked_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         with lock:
             cache.update(at=time.monotonic(), value=value)

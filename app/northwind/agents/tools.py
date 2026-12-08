@@ -9,13 +9,13 @@ not from the model's description of it.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
-from typing import Any, Callable
+from datetime import date, timedelta
+from typing import Any
 
 from .. import formatting as fmt
 from ..datasets import ARCHIVE, ORDERS, AccessDenied, Dataset
-from ..settings import TORONTO
 from ..synthetic import BRANCHES
 
 ORDER_TYPES = ["etransfer", "replacement_card", "cheque_book", "document_request"]

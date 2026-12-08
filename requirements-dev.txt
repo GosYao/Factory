@@ -1,0 +1,2 @@
+# Developer and CI tooling; not installed into the application image.
+ruff==0.17.6

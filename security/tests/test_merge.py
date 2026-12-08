@@ -11,7 +11,7 @@ RULES = [{"type": "deletion"}, {"type": "pull_request", "parameters": {"required
 
 
 def checks(**buckets):
-    names = dict(zip(("droid", "gate", "queue", "verify"), REQUIRED))
+    names = dict(zip(("droid", "gate", "queue", "verify"), REQUIRED, strict=False))
     return [{"name": names[k], "bucket": v} for k, v in buckets.items()]
 
 

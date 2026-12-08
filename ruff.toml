@@ -1,0 +1,41 @@
+# Ruff lints every Python file in the repository: app/, security/ and scripts/.
+# Run it with `make lint`; CI runs the same command on every pull request.
+target-version = "py312"
+line-length = 140
+extend-exclude = [".tools", ".security"]
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes: unused imports and names, undefined names
+    "B",    # flake8-bugbear: likely bugs and design problems
+    "I",    # import order
+    "UP",   # pyupgrade for Python 3.12
+    "C4",   # comprehensions
+    "RUF",  # ruff's own checks, including unused `noqa` directives
+]
+ignore = [
+    # The bilingual (English and French) copy uses typographic characters on purpose.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # `a + [b]` and `[*a, b]` read the same; not worth the churn.
+    "RUF005",
+]
+# Existing `noqa` markers name flake8-bandit (S) and blind-except (BLE001)
+# codes. Security rules belong to Semgrep (see security/scanners.py), and ruff's
+# BLE001 accepts any handler that calls log.exception, so neither is run here;
+# listing them keeps RUF100 from deleting the markers that document intent.
+external = ["S", "BLE"]
+
+[lint.per-file-ignores]
+# Test doubles stand in for real objects with plain class attributes.
+"**/tests/**" = ["RUF012"]
+
+[lint.flake8-bugbear]
+# FastAPI dependencies are declared as argument defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Body"]
+
+[lint.isort]
+known-first-party = ["northwind", "security"]

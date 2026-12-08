@@ -11,14 +11,14 @@ import glob
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import boto3
 
 
 def main(bucket: str, prefix: str, directory: str) -> int:
     s3 = boto3.client("s3", region_name=os.environ.get("AWS_REGION", "ca-central-1"))
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
     files = sorted(glob.glob(os.path.join(directory, "*.json")))
     if not files:
         print("no results to upload", file=sys.stderr)

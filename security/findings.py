@@ -66,7 +66,7 @@ class Signal:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Signal":
+    def from_dict(cls, data: dict) -> Signal:
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**known)
 

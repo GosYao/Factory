@@ -26,7 +26,7 @@ import socket
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def free_port() -> int:
@@ -72,9 +72,10 @@ def exercise(role: str, port: int) -> list[dict]:
     if role != "workspace":
         # The token check rejects the request before any AWS call; make one directly so the
         # DynamoDB, STS and Bedrock client code paths are loaded the way a real request loads them.
-        from northwind.settings import Settings
         import boto3
         from botocore.exceptions import BotoCoreError, ClientError
+
+        from northwind.settings import Settings
 
         settings = Settings()
         for name, fn in (("dynamodb", lambda: boto3.resource("dynamodb", region_name=settings.region)
@@ -153,7 +154,7 @@ def main(role: str, out: str) -> int:
             loaded.setdefault(package, []).append(path)
         else:
             unowned.append(path)
-    doc = {"check": "runtime", "role": role, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    doc = {"check": "runtime", "role": role, "at": datetime.now(UTC).isoformat(timespec="seconds"),
            "pod": os.environ.get("POD_NAME", ""), "requests": calls,
            "loaded_os_packages": sorted(loaded), "loaded_files": loaded, "unowned_files": unowned,
            "imported_python_dists": imported_dists(),

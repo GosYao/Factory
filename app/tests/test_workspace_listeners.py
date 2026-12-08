@@ -20,6 +20,7 @@ from tests.test_runtime import ScriptedModel
 
 def serve_workspace(role, port, ready):
     import uvicorn
+
     from northwind.__main__ import main
 
     store = Store(MemoryTable())

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import random
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 from .formatting import add_business_days, business_days_between
 from .settings import TORONTO
@@ -55,7 +55,7 @@ CUSTOMERS = {
 
 def utc(d: date, hh: int, mm: int = 0) -> str:
     local = datetime.combine(d, time(hh, mm), tzinfo=TORONTO)
-    return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return local.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Generator:
@@ -154,7 +154,7 @@ class Generator:
             item["status"] = "pending_deposit"
         else:
             dep = datetime.fromisoformat(sent_at.replace("Z", "+00:00")) + timedelta(minutes=self.rng.randint(5, 900))
-            dep = min(dep, datetime.combine(AS_OF, time(SNAPSHOT_HOUR - 1), tzinfo=TORONTO).astimezone(timezone.utc))
+            dep = min(dep, datetime.combine(AS_OF, time(SNAPSHOT_HOUR - 1), tzinfo=TORONTO).astimezone(UTC))
             item.update({"status": "deposited", "completed_at": dep.strftime("%Y-%m-%dT%H:%M:%SZ")})
         return self.place(item, open_=pending)
 

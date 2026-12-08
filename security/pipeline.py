@@ -18,11 +18,11 @@ import json
 import subprocess
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import correlate, droid, findings, intel, ranking, reach
-from .correlate import ACCEPTED, DISPROVED, OPEN
+from .correlate import ACCEPTED, DISPROVED
 
 ROOT = Path(__file__).resolve().parent.parent
 TRIAGE_FILE = ".factory/droids/triage.md"
@@ -137,7 +137,7 @@ def triage(ranked, graph, intel_line, work: Path, use_model: bool, say) -> tuple
         merged = ranking.merge(ranked, None)
         merged.problem = "model not run (--no-model)"
         return merged, None
-    stages, problems = droid.lineage(ROOT)
+    _stages, problems = droid.lineage(ROOT)
     if problems:
         merged = ranking.merge(ranked, None)
         merged.problem = "model lineage check failed: " + "; ".join(problems)
@@ -165,7 +165,7 @@ def build(scan_dir: Path, runtime: dict | None, probes: dict | None, offline: bo
                       "reason": merged.reasons.get(c.key, "") if merged.used_model else ""})
     return {
         "schema": 1,
-        "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated": datetime.now(UTC).isoformat(timespec="seconds"),
         "subject": {"branch": git("rev-parse", "--abbrev-ref", "HEAD"), "head": git("rev-parse", "--short", "HEAD"),
                     "dirty": bool(git("status", "--porcelain")),
                     "scope": "tree" if tree_only else "tree, deployed image and staging evidence"},
