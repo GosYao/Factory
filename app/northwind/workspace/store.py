@@ -9,15 +9,16 @@ import copy
 import json
 import secrets
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from ..datasets import plain
+from ..querylog import TracedTable
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 class DynamoTable:
@@ -153,7 +154,7 @@ def _to_dynamo(value: Any) -> Any:
 
 class Store:
     def __init__(self, table: DynamoTable | MemoryTable):
-        self.t = table
+        self.t = TracedTable(table)
 
     def ping(self) -> None:
         self.t.get("HEALTH", "PING")
@@ -202,18 +203,20 @@ class Store:
     def put_case(self, meta: dict, status: str = "new") -> None:
         case_id, agent = meta["id"], meta["agent"]
         self.t.put({"pk": f"CASE#{case_id}", "sk": "META", **meta})
+        # The queue entry carries a copy of META so listing a queue is one Query, not one GetItem per case.
+        # META is only written here, so the copy cannot go stale.
         self.t.put({"pk": f"QUEUE#{agent}", "sk": f"CASE#{meta.get('order', 0):03d}#{case_id}", "case_id": case_id,
-                    "status": status, "status_count": 0, "updated_at": now_iso()})
+                    "status": status, "status_count": 0, "updated_at": now_iso(), "meta": meta})
 
     def reset_case(self, case_id: str) -> None:
         for row in self.t.query(f"CASE#{case_id}"):
             self.t.delete(row["pk"], row["sk"])
 
     def queue(self, agent: str) -> list[dict]:
-        entries = self.t.query(f"QUEUE#{agent}")
         out = []
-        for e in entries:
-            meta = self.t.get(f"CASE#{e['case_id']}", "META")
+        for e in self.t.query(f"QUEUE#{agent}"):
+            # Entries written before META was copied in fall back to a read until the next case reset.
+            meta = e.pop("meta", None) or self.t.get(f"CASE#{e['case_id']}", "META")
             if meta:
                 out.append({"entry": e, "meta": meta})
         return out

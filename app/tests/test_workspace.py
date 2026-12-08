@@ -93,7 +93,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(r.status_code, 403)
 
     def test_wrong_password_and_lockout(self):
-        client, store, _ = make()
+        client, _store, _ = make()
         for _ in range(auth.LOCK_AFTER):
             r = client.post("/api/login", json={"username": "atremblay", "password": "nope"}, headers=H)
             self.assertEqual(r.status_code, 401)

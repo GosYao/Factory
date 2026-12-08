@@ -7,7 +7,11 @@ TARGET  ?=
 BASE    ?=
 export PATH := $(CURDIR)/.tools/bin:$(HOME)/.local/bin:$(PATH)
 
-.PHONY: test app-test security-test scan gate signals checks staging queue queue-offline verify-fix red-green policy-test
+.PHONY: lint test app-test security-test scan gate signals checks staging queue queue-offline verify-fix red-green policy-test
+
+# Ruff settings live in ruff.toml.
+lint:
+	$(PY) -m ruff check .
 
 test: app-test security-test
 

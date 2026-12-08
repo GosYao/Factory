@@ -75,7 +75,7 @@ def default_base(root):
 def changed_files(root, base):
     """Paths that differ between base and the working tree: {path: "A", "M" or "D"}."""
     fields = git(root, "diff", "--name-status", "--no-renames", "-z", base).split("\0")
-    changes = {path: status[0] for status, path in zip(fields[0::2], fields[1::2])}
+    changes = {path: status[0] for status, path in zip(fields[0::2], fields[1::2], strict=False)}
     untracked = git(root, "ls-files", "-z", "--others", "--exclude-standard")
     changes.update({path: "A" for path in untracked.split("\0") if path})
     return changes

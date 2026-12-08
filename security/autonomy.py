@@ -36,8 +36,8 @@ def matches(path: str, patterns: list[str]) -> bool:
 def diff_lines(root: Path, base: str, path: str) -> tuple[list[str], list[str]]:
     out = subprocess.run(["git", "diff", "--unified=0", base, "--", path], cwd=root, capture_output=True,
                          text=True, check=True).stdout
-    removed = [l[1:] for l in out.splitlines() if l.startswith("-") and not l.startswith("---")]
-    added = [l[1:] for l in out.splitlines() if l.startswith("+") and not l.startswith("+++")]
+    removed = [line[1:] for line in out.splitlines() if line.startswith("-") and not line.startswith("---")]
+    added = [line[1:] for line in out.splitlines() if line.startswith("+") and not line.startswith("+++")]
     return removed, added
 
 
@@ -67,7 +67,7 @@ def class_problem(name: str, removed: list[str], added: list[str]) -> str:
     if name == "base-image-refresh":
         if len(removed) != len(added) or not added:
             return "changes more than the base image digest"
-        for old, new in zip(removed, added):
+        for old, new in zip(removed, added, strict=True):
             if DIGEST_LINE.sub("@sha256:X", old) != DIGEST_LINE.sub("@sha256:X", new) or not DIGEST_LINE.search(new):
                 return "changes more than the base image digest"
         return ""

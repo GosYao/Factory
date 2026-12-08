@@ -59,7 +59,7 @@ def plan(queue: dict, existing: list[dict]) -> list[tuple]:
         if issue is None:
             actions.append(("create", None, key, title, body, labels, ""))
         elif issue["title"] != title or (issue.get("body") or "").split("\n_Updated")[0] != body.split("\n_Updated")[0] \
-                or TIER_LABEL[tier] not in {l["name"] for l in issue.get("labels", [])}:
+                or TIER_LABEL[tier] not in {label["name"] for label in issue.get("labels", [])}:
             actions.append(("update", issue["number"], key, title, body, labels, ""))
     for key, issue in by_key.items():
         if key in rows:
@@ -88,18 +88,19 @@ def main(argv=None) -> int:
             gh("label", "create", name, "--color", color, "--description", description, "--force")
     existing = json.loads(gh("issue", "list", "--label", "security", "--state", "open", "--limit", "500",
                              "--json", "number,title,body,labels"))
-    for action, number, key, title, body, labels, comment in plan(queue, existing):
+    for action, number, _key, title, body, labels, comment in plan(queue, existing):
         print(f"issues: {action} {('#' + str(number)) if number else ''} {title}".replace("  ", " "))
         if args.dry_run:
             continue
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as fh:
             fh.write(body or comment)
         if action == "create":
-            gh("issue", "create", "--title", title, "--body-file", fh.name, *[a for l in labels for a in ("--label", l)])
+            gh("issue", "create", "--title", title, "--body-file", fh.name, *[a for label in labels for a in ("--label", label)])
         elif action == "update":
-            stale = [l for l in TIER_LABEL.values() if l not in labels]
+            stale = [label for label in TIER_LABEL.values() if label not in labels]
             gh("issue", "edit", str(number), "--title", title, "--body-file", fh.name,
-               *[a for l in labels for a in ("--add-label", l)], *[a for l in stale for a in ("--remove-label", l)])
+               *[a for label in labels for a in ("--add-label", label)],
+               *[a for label in stale for a in ("--remove-label", label)])
         else:
             gh("issue", "close", str(number), "--comment", comment)
     return 0

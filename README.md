@@ -67,6 +67,8 @@ cd app && AWS_PROFILE=demo-admin ../.venv/bin/python -m northwind.dev
 
 Unit tests: `cd app && ../.venv/bin/python -m unittest discover -s tests -t .`
 
+Lint: `.venv/bin/pip install -r requirements-dev.txt && make lint` (ruff, configured in `ruff.toml`).
+
 ## The design mockup
 
 `index.html` is the original clickable mockup. Open it in a browser; it is one

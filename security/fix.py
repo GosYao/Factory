@@ -28,7 +28,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import autonomy, droid, report, verify_fix
+from . import autonomy, droid, report
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX_FILE, VERIFY_FILE = ".factory/droids/fix.md", ".factory/droids/verify.md"
@@ -76,7 +76,7 @@ def main(argv=None) -> int:
 
     if git("status", "--porcelain"):
         raise SystemExit("fix: the working tree has changes; start from a clean checkout")
-    stages, problems = droid.lineage(ROOT)
+    _stages, problems = droid.lineage(ROOT)
     if problems:
         raise SystemExit("fix: model lineage check failed: " + "; ".join(problems))
     queue = json.loads(args.queue.read_text())

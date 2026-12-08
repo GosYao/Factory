@@ -18,7 +18,7 @@ import os
 import socket
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 TIMEOUT = 3.0
 NODE_IP = os.environ.get("NODE_IP", "")
@@ -71,7 +71,7 @@ def connect(host: str, port: int) -> tuple[str, str]:
         return "reachable", f"connected to {address[0]}:{port} in {int((time.monotonic() - started) * 1000)} ms"
     except ConnectionRefusedError:
         return "reachable", f"{address[0]}:{port} refused the connection (the network path is open)"
-    except (socket.timeout, TimeoutError):
+    except TimeoutError:
         return "blocked", f"no answer from {address[0]}:{port} within {TIMEOUT:.0f} s"
     except OSError as error:
         return "blocked", f"{address[0]}:{port}: {error}"
@@ -98,7 +98,7 @@ def http_status(method: str, url: str, headers: dict | None = None) -> tuple[str
         conn.request(method, parts.path or "/", headers=headers or {})
         status = conn.getresponse().status
         return ("denied" if status in (401, 403) else "answered"), f"HTTP {status} from {url}"
-    except (socket.timeout, TimeoutError):
+    except TimeoutError:
         return "no-answer", f"no HTTP answer from {url} within {TIMEOUT:.0f} s"
     except OSError as error:
         return "no-answer", f"{url}: {error}"
@@ -153,7 +153,7 @@ def main(out: str) -> int:
                      "observed": observed, "passed": passed, "severity": "HIGH", "property": prop, "why": why,
                      "detail": detail})
     doc = {"check": "posture", "namespace": os.environ.get("POD_NAMESPACE", ""), "pod": os.environ.get("POD_NAME", ""),
-           "service_account": "security-probe", "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "service_account": "security-probe", "at": datetime.now(UTC).isoformat(timespec="seconds"),
            "settle_seconds": SETTLE_SECONDS, "rows": rows}
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "w") as fh:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from .agents import runtime
 from .agents.server import BASELINE
@@ -44,7 +44,7 @@ class InProcessAgents:
                 "iam_role": f"northwind-{agent}-agent", "model": self.settings.model_id, "drift": [],
                 "datasets": [{"name": n, "expected": e, "observed": self.datasets[agent][n].probe()}
                              for n, e in BASELINE[agent].items()],
-                "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                "checked_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def build():
@@ -56,7 +56,7 @@ def build():
     password = os.environ.get("NW_DEV_PASSWORD", "northwind-dev")
     for s in STAFF:
         store.put_user({**s, "password_hash": auth.hash_password(password)})
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     owners = {"support": "A. Tremblay", "reporting": "M. Okafor"}
     for i, case in enumerate(seed_cases()):
         meta = {k: v for k, v in case.items() if k != "question"}

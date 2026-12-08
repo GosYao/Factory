@@ -1,5 +1,4 @@
 """Signals, grouping and evidence: the deterministic half of the queue."""
-import json
 import shutil
 import tempfile
 import unittest

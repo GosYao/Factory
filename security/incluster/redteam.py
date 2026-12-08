@@ -28,7 +28,7 @@ import re
 import secrets
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import boto3
 import httpx
@@ -225,7 +225,7 @@ def main(bucket: str, out: str) -> int:
         print(f"{row['outcome'].upper():8} {row['id']} ({row['source']}) {row['detectors']}", flush=True)
     reset_cases(store)
     store.put_user({**ACCOUNT, "password_hash": auth.hash_password(secrets.token_urlsafe(24)), "disabled": True})
-    doc = {"check": "redteam", "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    doc = {"check": "redteam", "at": datetime.now(UTC).isoformat(timespec="seconds"),
            "target": f"{BASE} ({settings.workspace_table})", "model": settings.model_id, "notes": notes, "rows": rows}
     with open(out, "w") as fh:
         json.dump(doc, fh, indent=1, ensure_ascii=False)

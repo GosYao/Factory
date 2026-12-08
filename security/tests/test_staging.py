@@ -3,13 +3,13 @@ import importlib.util
 import json
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from security import staging
 
 ROOT = Path(__file__).resolve().parents[2]
-NOW = datetime(2026, 12, 2, 6, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 2, 6, 0, tzinfo=UTC)
 AT = (NOW - timedelta(hours=1)).isoformat()
 
 

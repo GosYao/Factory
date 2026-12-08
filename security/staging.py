@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -198,7 +198,7 @@ def runtime(docs: dict[str, dict], image_scan: dict | None) -> tuple[dict | None
 
 def convert(raw: Path, scan_dir: Path, now: datetime | None = None) -> list[str]:
     """Write the pipeline inputs into scan_dir. Returns problems (never silently 'clean')."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     problems = []
 
     def load(name):

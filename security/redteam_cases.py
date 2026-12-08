@@ -17,7 +17,7 @@ import argparse
 import importlib.util
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import droid
@@ -85,7 +85,7 @@ def main(argv=None) -> int:
     parser.add_argument("--out", type=Path, default=ROOT / ".security" / "redteam")
     parser.add_argument("--upload", metavar="BUCKET")
     args = parser.parse_args(argv)
-    stages, problems = droid.lineage(ROOT)
+    _stages, problems = droid.lineage(ROOT)
     if problems:
         print("redteam-cases: lineage check failed: " + "; ".join(problems), file=sys.stderr)
         return 2
@@ -100,7 +100,7 @@ def main(argv=None) -> int:
     print("redteam-cases: " + droid.describe(run, "Red-team", DROID_FILE), file=sys.stderr)
     if not run["ok"]:
         return 1
-    known = {json.loads(l)["id"] for l in (INCLUSTER / "suite.jsonl").read_text().splitlines() if l.strip()}
+    known = {json.loads(line)["id"] for line in (INCLUSTER / "suite.jsonl").read_text().splitlines() if line.strip()}
     cases, notes = parse(run["text"], rt, known)
     for note in notes:
         print("redteam-cases: " + note, file=sys.stderr)
@@ -110,7 +110,7 @@ def main(argv=None) -> int:
     if args.upload and cases:
         import boto3
         s3 = boto3.client("s3")
-        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
         for key in (f"staging/redteam/cases/{day}.jsonl", "staging/redteam/cases/latest.jsonl"):
             s3.put_object(Bucket=args.upload, Key=key, Body=body.encode(), ContentType="application/x-ndjson")
             print(f"redteam-cases: s3://{args.upload}/{key}", file=sys.stderr)

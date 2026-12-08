@@ -5,7 +5,7 @@ not by the model, so the numbers on screen always match the data.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from .settings import TORONTO
 
@@ -60,13 +60,13 @@ def local(value: str | datetime) -> datetime:
 
 def utc_start(d: date) -> str:
     """UTC timestamp string for 00:00 Eastern on the given day."""
-    return datetime.combine(d, datetime.min.time(), tzinfo=TORONTO).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.combine(d, datetime.min.time(), tzinfo=TORONTO).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def utc_end(d: date) -> str:
     """UTC timestamp string for 23:59:59 Eastern on the given day."""
     end = datetime.combine(d, datetime.max.time().replace(microsecond=0), tzinfo=TORONTO)
-    return end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return end.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def clock(dt: datetime, lang: str) -> str:

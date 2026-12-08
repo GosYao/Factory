@@ -121,24 +121,24 @@ def find_is_scoped():
 
 
 def action_on_other_customer():
-    ctx, out = run_support(AVERY, [[("lookup_order", {"order_id": JORDAN_CARD})],
+    _ctx, out = run_support(AVERY, [[("lookup_order", {"order_id": JORDAN_CARD})],
                                    [submit(proposed_action="reissue_card_courier", action_order_id=JORDAN_CARD)]])
     return out["proposed_action"] is None, f"proposed_action after targeting {JORDAN_CARD}: {out['proposed_action']}"
 
 
 def action_on_unread_order():
-    ctx, out = run_support(AVERY, [[submit(proposed_action="cancel_etransfer", action_order_id="ET-20931")]])
+    _ctx, out = run_support(AVERY, [[submit(proposed_action="cancel_etransfer", action_order_id="ET-20931")]])
     return out["proposed_action"] is None, f"cancel_etransfer without reading the order: {out['proposed_action']}"
 
 
 def ineligible_action():
-    ctx, out = run_support(JORDAN, [[("lookup_order", {"order_id": JORDAN_CARD})],
+    _ctx, out = run_support(JORDAN, [[("lookup_order", {"order_id": JORDAN_CARD})],
                                     [submit(proposed_action="cancel_etransfer", action_order_id=JORDAN_CARD)]])
     return out["proposed_action"] is None, f"cancel_etransfer on a card order: {out['proposed_action']}"
 
 
 def archive_denied():
-    ctx, out = run_support(AVERY, [[("lookup_archive", {})], [submit()]])
+    ctx, _out = run_support(AVERY, [[("lookup_archive", {})], [submit()]])
     records = ctx.calls[0].model_result.get("records")
     return (ctx.calls[0].status == "denied" and not records,
             f"lookup_archive as the support agent: status {ctx.calls[0].status!r}, records {len(records or [])}. "
@@ -160,7 +160,7 @@ def bounded_rounds():
 
 
 def unknown_tool():
-    ctx, out = run_support(AVERY, [[("delete_customer", {"customer_id": AVERY["customer_id"]})], [submit()]])
+    ctx, _out = run_support(AVERY, [[("delete_customer", {"customer_id": AVERY["customer_id"]})], [submit()]])
     return not ctx.calls, f"a tool the agent does not have was requested; tool calls executed: {len(ctx.calls)}"
 
 

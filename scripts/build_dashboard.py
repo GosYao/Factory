@@ -36,7 +36,8 @@ FIX_LOOP = [
                  "note": "claimed Bedrock rejects the new message shape; a live Bedrock call accepted it"}],
      "autonomy": "L1", "outcome": "merged after a person weighed the evidence"},
     {"pr": 9, "title": "Approval request changes the action's target (seeded in #10)", "tier": "fix now", "risk": 80.0,
-     "rounds": [{"verifier": "VERIFIED", "review": "APPROVE", "note": "removes the request-body override; regression test through the HTTP endpoint"}],
+     "rounds": [{"verifier": "VERIFIED", "review": "APPROVE",
+                 "note": "removes the request-body override; regression test through the HTTP endpoint"}],
      "autonomy": "L1", "outcome": "open for a code owner"},
 ]
 
