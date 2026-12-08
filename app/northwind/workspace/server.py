@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .. import querylog
 from ..settings import TORONTO, Settings
 from ..synthetic import DEMO_ACCOUNT, DEMO_PASSWORD
 from . import auth
@@ -84,6 +85,7 @@ def _public_user(u: dict) -> dict:
 def create_case_app(settings: Settings, store: Store) -> FastAPI:
     """Case lookup only, served on a separate cluster-internal listener."""
     app = FastAPI(title="northwind-workspace-cases", docs_url=None, redoc_url=None, openapi_url=None)
+    querylog.install(app, settings.n_plus_one_threshold)
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
@@ -120,6 +122,7 @@ def create_case_app(settings: Settings, store: Store) -> FastAPI:
 
 def create_app(settings: Settings, store: Store, agents: Any) -> FastAPI:
     app = FastAPI(title="northwind-workspace", docs_url=None, redoc_url=None, openapi_url=None)
+    querylog.install(app, settings.n_plus_one_threshold)
     limiter = auth.RateLimiter()
     case_locks: dict[str, threading.Lock] = {}
     locks_guard = threading.Lock()

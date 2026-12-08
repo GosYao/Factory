@@ -61,6 +61,24 @@ results, not from model text, so figures shown to staff come from DynamoDB.
 The model profile does not support forced tool choice, so the loop uses
 `auto` and nudges once if the model answers without calling a tool.
 
+## Query access patterns
+
+DynamoDB has no ORM to warn about N+1 access, so `app/northwind/querylog.py`
+does it. `Store` wraps its table, and the agent server wraps each customer
+dataset, in a traced layer that records every call in a log scoped to the
+current request. Middleware on all three HTTP services checks that log when the
+request ends. When one read shape (table, operation, and key with the ids
+masked, such as `get CASE#* / META`) repeats `NW_N_PLUS_ONE_THRESHOLD` times
+(5 by default; 0 turns the check off), the service logs a warning:
+
+    {"event": "n_plus_one", "route": "/api/cases", "table": "workspace", "op": "get", "pattern": "CASE#* / META", "count": 33}
+
+Only key shapes are logged, never key values or attributes. Tests use
+`querylog.capture()` with `querylog.assert_no_n_plus_one()`, or watch the
+`northwind.querylog` logger. `app/tests/test_querylog.py` holds the main staff
+flows and the reporting tools to a constant number of reads. To list a queue,
+the app makes one Query: each `QUEUE#` entry carries a copy of its case's META
+item, so the app does not need a GetItem per case.
 ## Sign-in
 
 Built-in accounts for the three synthetic staff (`scripts/seed.py`):
