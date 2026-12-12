@@ -3,6 +3,9 @@ import multiprocessing
 import socket
 import unittest
 from datetime import date
+from multiprocessing.process import BaseProcess
+from multiprocessing.synchronize import Event
+from typing import ClassVar
 from unittest import mock
 
 import httpx
@@ -18,7 +21,7 @@ from tests.test_agent_scope import ARCHIVE_ITEMS, HEADERS, HISTORY, ORDERS_ITEMS
 from tests.test_runtime import ScriptedModel
 
 
-def serve_workspace(role, port, ready):
+def serve_workspace(role: str, port: int, ready: Event) -> None:
     import uvicorn
     from northwind.__main__ import main
 
@@ -28,7 +31,7 @@ def serve_workspace(role, port, ready):
     settings = Settings(agent_token=TOKEN, cookie_secure=False)
     startup = uvicorn.Server.startup
 
-    async def notify_startup(server, sockets=None):
+    async def notify_startup(server: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
         await startup(server, sockets=sockets)
         ready.set()
 
@@ -41,8 +44,11 @@ def serve_workspace(role, port, ready):
 
 
 class WorkspaceListenersTest(unittest.TestCase):
+    processes: ClassVar[list[BaseProcess]]
+    urls: ClassVar[dict[str, str]]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.processes = []
         cls.addClassCleanup(cls.stop_listeners)
         ctx = multiprocessing.get_context("spawn")
@@ -60,7 +66,7 @@ class WorkspaceListenersTest(unittest.TestCase):
             cls.urls[role] = f"http://127.0.0.1:{port}"
 
     @classmethod
-    def stop_listeners(cls):
+    def stop_listeners(cls) -> None:
         for process in cls.processes:
             if process.is_alive():
                 process.terminate()
@@ -70,7 +76,7 @@ class WorkspaceListenersTest(unittest.TestCase):
                 process.join(timeout=5)
             process.close()
 
-    def test_public_http_does_not_resolve_cases_even_with_the_agent_token(self):
+    def test_public_http_does_not_resolve_cases_even_with_the_agent_token(self) -> None:
         with httpx.Client(base_url=self.urls["workspace"], trust_env=False, timeout=5) as client:
             response = client.get("/internal/v1/cases/support/real-case", headers=HEADERS)
             self.assertNotIn("customer", response.json())
@@ -79,7 +85,7 @@ class WorkspaceListenersTest(unittest.TestCase):
             self.assertEqual(client.get("/readyz").status_code, 200)
             self.assertEqual(client.get("/api/me").status_code, 401)
 
-    def test_internal_http_only_serves_authenticated_case_lookup(self):
+    def test_internal_http_only_serves_authenticated_case_lookup(self) -> None:
         with httpx.Client(base_url=self.urls["workspace-cases"], trust_env=False, timeout=5) as client:
             url = "/internal/v1/cases/support/real-case"
             for headers in ({}, {"Authorization": "Bearer wrong"}):
@@ -93,7 +99,7 @@ class WorkspaceListenersTest(unittest.TestCase):
             self.assertEqual(client.get("/").status_code, 404)
             self.assertEqual(client.get("/readyz").status_code, 200)
 
-    def test_agent_http_reads_only_scope_resolved_over_the_internal_listener(self):
+    def test_agent_http_reads_only_scope_resolved_over_the_internal_listener(self) -> None:
         orders = RecordingDataset(ORDERS, ORDERS_ITEMS)
         archive = RecordingDataset(ARCHIVE, ARCHIVE_ITEMS)
         model = ScriptedModel([

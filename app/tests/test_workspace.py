@@ -1,6 +1,9 @@
 """Workspace API: sign-in, CSRF, authorization, and the approval flow."""
 import unittest
+from typing import Any
 from unittest import mock
+
+import httpx
 
 from fastapi.testclient import TestClient
 
@@ -16,10 +19,10 @@ PASSWORDS = {s["username"]: f"pw-{s['username']}-123" for s in STAFF}
 
 
 class FakeAgents:
-    def __init__(self):
-        self.calls = []
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
 
-    def respond(self, agent, payload):
+    def respond(self, agent: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((agent, payload))
         cid = payload["case"]["id"]
         if agent == "reporting":
@@ -41,11 +44,11 @@ class FakeAgents:
                 "audit": [{"actor": "support-agent", "text": {"en": "lookup", "fr": "lookup"}}], "denied": denied,
                 "facts": [], "proposed_action": action, "draft_reply": {"language": "en", "text": "Hi"}}
 
-    def access(self, agent):
+    def access(self, agent: str) -> dict[str, Any]:
         return {"agent": agent, "datasets": []}
 
 
-def make(**settings):
+def make(**settings: Any) -> tuple[TestClient, Store, FakeAgents]:
     store = Store(MemoryTable())
     for s in STAFF:
         store.put_user({**s, "password_hash": auth.hash_password(PASSWORDS[s["username"]])})
@@ -60,14 +63,14 @@ def make(**settings):
     return TestClient(app), store, agents
 
 
-def login(client, user):
-    r = client.post("/api/login", json={"username": user, "password": PASSWORDS[user]}, headers=H)
+def login(client: TestClient, user: str) -> httpx.Response:
+    r: httpx.Response = client.post("/api/login", json={"username": user, "password": PASSWORDS[user]}, headers=H)
     assert r.status_code == 200, r.text
     return r
 
 
 class WorkspaceTest(unittest.TestCase):
-    def test_public_listener_never_exposes_agent_case_context(self):
+    def test_public_listener_never_exposes_agent_case_context(self) -> None:
         token = "public-listener-regression-token"
         client, store, _ = make(agent_token=token)
         with mock.patch.object(store, "case_meta", wraps=store.case_meta) as lookup:
@@ -82,17 +85,17 @@ class WorkspaceTest(unittest.TestCase):
                     self.assertEqual(response.status_code, 404)
             lookup.assert_not_called()
 
-    def test_requires_sign_in(self):
+    def test_requires_sign_in(self) -> None:
         client, _, _ = make()
         self.assertEqual(client.get("/api/me").status_code, 401)
         self.assertEqual(client.get("/api/cases?agent=support").status_code, 401)
 
-    def test_csrf_header_required(self):
+    def test_csrf_header_required(self) -> None:
         client, _, _ = make()
         r = client.post("/api/login", json={"username": "atremblay", "password": PASSWORDS["atremblay"]})
         self.assertEqual(r.status_code, 403)
 
-    def test_wrong_password_and_lockout(self):
+    def test_wrong_password_and_lockout(self) -> None:
         client, store, _ = make()
         for _ in range(auth.LOCK_AFTER):
             r = client.post("/api/login", json={"username": "atremblay", "password": "nope"}, headers=H)
@@ -101,7 +104,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(r.status_code, 423)
         self.assertNotIn(auth.COOKIE, r.cookies)
 
-    def test_session_cookie_flags_and_headers(self):
+    def test_session_cookie_flags_and_headers(self) -> None:
         client, _, _ = make()
         r = login(client, "atremblay")
         cookie = r.headers["set-cookie"].lower()
@@ -112,14 +115,14 @@ class WorkspaceTest(unittest.TestCase):
         client.post("/api/logout", headers=H)
         self.assertEqual(client.get("/api/me").status_code, 401)
 
-    def test_support_staff_cannot_see_reporting(self):
+    def test_support_staff_cannot_see_reporting(self) -> None:
         client, _, _ = make()
         login(client, "atremblay")
         self.assertEqual(client.get("/api/cases?agent=reporting").status_code, 403)
         self.assertEqual(client.get("/api/cases/daily").status_code, 404)
         self.assertEqual(len(client.get("/api/cases?agent=support").json()), 3)
 
-    def test_approval_flow(self):
+    def test_approval_flow(self) -> None:
         client, store, agents = make()
         login(client, "atremblay")
         d = client.get("/api/cases/etransfer").json()
@@ -143,7 +146,7 @@ class WorkspaceTest(unittest.TestCase):
         texts = [a["text"]["en"] for a in d["audit"]]
         self.assertIn("Approved the proposed action; sent to Payments Operations", texts)
 
-    def test_access_denied_case_and_handoff(self):
+    def test_access_denied_case_and_handoff(self) -> None:
         client, store, _ = make()
         login(client, "atremblay")
         d = client.post("/api/cases/closed/run", json={"lang": "en"}, headers=H).json()
@@ -152,7 +155,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(d["status"], "handed_off")
         self.assertEqual(len(store.team_items("records-services")), 1)
 
-    def test_follow_up_message(self):
+    def test_follow_up_message(self) -> None:
         client, _, agents = make()
         login(client, "atremblay")
         client.post("/api/cases/card/run", json={"lang": "fr"}, headers=H)
@@ -161,7 +164,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(len(d["turns"]), 4)
         self.assertEqual([h["role"] for h in agents.calls[1][1]["history"]], ["user", "agent", "user"])
 
-    def test_reporting_summary_and_referral(self):
+    def test_reporting_summary_and_referral(self) -> None:
         client, store, _ = make()
         login(client, "mokafor")
         client.post("/api/cases/daily/run", json={"lang": "en"}, headers=H)
@@ -173,7 +176,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(d["status"], "in_summary")
         self.assertEqual(len(store.team_items("compliance")), 1)
 
-    def test_ui_served(self):
+    def test_ui_served(self) -> None:
         client, _, _ = make()
         r = client.get("/")
         self.assertEqual(r.status_code, 200)
@@ -181,23 +184,23 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(client.get("/static/app.js").status_code, 200)
 
 
-def demo_login(client):
+def demo_login(client: TestClient) -> None:
     r = client.post("/api/login", json={"username": "demo", "password": DEMO_PASSWORD}, headers=H)
     assert r.status_code == 200, r.text
 
 
-def as_visitor(ip):
+def as_visitor(ip: str) -> dict[str, str]:
     return {**H, "X-Forwarded-For": f"203.0.113.9, {ip}"}
 
 
 class DemoTest(unittest.TestCase):
-    def test_demo_off_by_default(self):
+    def test_demo_off_by_default(self) -> None:
         client, _, _ = make()
         self.assertIsNone(client.get("/api/config").json()["demo"])
         r = client.post("/api/login", json={"username": "demo", "password": DEMO_PASSWORD}, headers=H)
         self.assertEqual(r.status_code, 401)
 
-    def test_demo_login_published_and_never_locks(self):
+    def test_demo_login_published_and_never_locks(self) -> None:
         client, _, _ = make(demo_enabled=True)
         cfg = client.get("/api/config").json()["demo"]
         self.assertEqual((cfg["username"], cfg["password"]), ("demo", DEMO_PASSWORD))
@@ -206,7 +209,7 @@ class DemoTest(unittest.TestCase):
         demo_login(client)
         self.assertTrue(client.get("/api/me").json()["demo"])
 
-    def test_visitor_quota_counts_model_calls_per_address(self):
+    def test_visitor_quota_counts_model_calls_per_address(self) -> None:
         client, _, agents = make(demo_enabled=True, demo_visitor_daily=2)
         demo_login(client)
         ok = [client.post(f"/api/cases/{c}/run", json={"lang": "en"}, headers=as_visitor("198.51.100.1"))
@@ -226,7 +229,7 @@ class DemoTest(unittest.TestCase):
                                      headers=as_visitor("198.51.100.2")).status_code, 200)
         self.assertEqual(len(agents.calls), 3)
 
-    def test_site_quota_and_staff_not_capped(self):
+    def test_site_quota_and_staff_not_capped(self) -> None:
         client, _, _ = make(demo_enabled=True, demo_site_daily=1)
         demo_login(client)
         self.assertEqual(client.post("/api/cases/etransfer/run", json={"lang": "en"},
@@ -237,7 +240,7 @@ class DemoTest(unittest.TestCase):
         login(staff, "atremblay")
         self.assertEqual(staff.post("/api/cases/card/run", json={"lang": "en"}, headers=H).status_code, 200)
 
-    def test_conversation_cap(self):
+    def test_conversation_cap(self) -> None:
         client, _, _ = make()
         login(client, "atremblay")
         client.post("/api/cases/card/run", json={"lang": "en"}, headers=H)
@@ -248,7 +251,7 @@ class DemoTest(unittest.TestCase):
         self.assertEqual((r.status_code, r.json()["detail"]), (409, "conversation_full"))
         self.assertEqual(len(client.get("/api/cases/card").json()["turns"]), MAX_TURNS)
 
-    def test_reset_restores_starting_cases(self):
+    def test_reset_restores_starting_cases(self) -> None:
         client, store, _ = make()
         login(client, "atremblay")
         client.post("/api/cases/etransfer/run", json={"lang": "en"}, headers=H)

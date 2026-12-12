@@ -26,6 +26,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from .droid import load_droid
 from .findings import first_sentence
@@ -43,12 +44,12 @@ def model() -> str:
     return load_droid(ROOT / STAGE_FILE)[0].get("model", "?")
 
 
-def state_of(body: str) -> dict | None:
+def state_of(body: str) -> dict[str, Any] | None:
     m = STATE.search(body or "")
     if not m:
         return None
     try:
-        state = json.loads(m.group(1))
+        state: object = json.loads(m.group(1))
     except ValueError:
         return None
     return state if isinstance(state, dict) else None
@@ -60,7 +61,7 @@ def clean(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
-def to_signal(f: dict) -> dict:
+def to_signal(f: dict[str, Any]) -> dict[str, Any]:
     path = str(f.get("path") or "")
     cwe = f.get("cwe") or []
     cwe = [cwe] if isinstance(cwe, str) else [str(c) for c in cwe]
@@ -77,15 +78,14 @@ def to_signal(f: dict) -> dict:
             "url": str(f.get("threadUrl") or ""), "message": clean(first_sentence(str(f.get("body", ""))), 400)}
 
 
-def review(comments: list[dict], head: str, stage_model: str) -> dict:
+def review(comments: list[dict[str, Any]], head: str, stage_model: str) -> dict[str, Any]:
     """The droid-*.json document for this PR's review, from its issue comments (oldest first)."""
-    doc = {"check": "security-review", "origin": "repo", "source": SOURCE,
+    doc: dict[str, Any] = {"check": "security-review", "origin": "repo", "source": SOURCE,
            "label": f"Droid security review ({stage_model}, this PR's diff; unproven claims)",
            "status": "not run", "detail": "", "signals": []}
     bodies = [c.get("body") or "" for c in comments
               if (c.get("user") or {}).get("login") == BOT and (c.get("user") or {}).get("type") == "Bot"]
-    states = [(body, state_of(body)) for body in bodies]
-    states = [(body, s) for body, s in states if s]
+    states = [(body, s) for body in bodies if (s := state_of(body))]
     if not states:
         doc["detail"] = f"no review state from {BOT} on this pull request"
         return doc
@@ -106,14 +106,14 @@ def review(comments: list[dict], head: str, stage_model: str) -> dict:
     return doc
 
 
-def fetch_comments(repo: str, pr: int) -> list[dict]:
+def fetch_comments(repo: str, pr: int) -> list[dict[str, Any]]:
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/issues/{pr}/comments",
                           "--jq", ".[] | {user: {login: .user.login, type: .user.type}, body: .body}"],
                          capture_output=True, text=True, check=True).stdout
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--repo", required=True)
     p.add_argument("--pr", type=int, required=True)

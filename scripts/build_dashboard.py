@@ -20,6 +20,7 @@ import html
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/GosYao/Factory"
@@ -58,7 +59,7 @@ STAGE_LABEL = {"redteam": "Red-team cases", "triage": "Triage", "fix": "Fix", "v
                "security_review": "PR security review"}
 
 
-def models() -> list[dict]:
+def models() -> list[dict[str, Any]]:
     lineage = json.loads((ROOT / "security/policy/lineage.json").read_text())
     rows = []
     for stage, path in lineage["stages"].items():
@@ -69,10 +70,10 @@ def models() -> list[dict]:
     return rows
 
 
-def compare(q: dict) -> dict:
+def compare(q: dict[str, Any]) -> dict[str, Any]:
     """The same nightly findings seen two ways: by the scanners' own severity, and after Droid."""
-    def tiers(cs):
-        out = {}
+    def tiers(cs: list[dict[str, Any]]) -> dict[str, int]:
+        out: dict[str, int] = {}
         for c in cs:
             if c["status"] == "open":
                 out[c["score"]["tier"]] = out.get(c["score"]["tier"], 0) + 1
@@ -105,7 +106,7 @@ def compare(q: dict) -> dict:
     }
 
 
-def build(art: Path, run_url: str, issues: list[dict]) -> dict:
+def build(art: Path, run_url: str, issues: list[dict[str, Any]]) -> dict[str, Any]:
     q = json.loads((art / "queue/queue.json").read_text())
     causes = {c["key"]: c for c in q["causes"]}
     titled = []
@@ -114,7 +115,7 @@ def build(art: Path, run_url: str, issues: list[dict]) -> dict:
         if m:
             titled.append((m.group(1), i))
 
-    def issue_for(title: str):
+    def issue_for(title: str) -> dict[str, Any] | None:
         # issues.py truncates long titles, so match on the issue's prefix.
         return next((i for t, i in titled if title.startswith(t)), None)
     ranked = []
@@ -149,7 +150,7 @@ def build(art: Path, run_url: str, issues: list[dict]) -> dict:
     }
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--dir", type=Path, required=True)
     p.add_argument("--run-url", required=True)

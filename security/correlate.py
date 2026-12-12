@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from .findings import SEVERITIES, Signal
 from .reach import Graph
@@ -28,8 +29,9 @@ POLICY = ROOT / "security" / "policy"
 OPEN, DISPROVED, FALSE_POSITIVE, ACCEPTED = "open", "disproved", "false positive", "accepted risk"
 
 
-def policy(name: str) -> dict:
-    return json.loads((POLICY / name).read_text())
+def policy(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((POLICY / name).read_text())
+    return data
 
 
 @dataclass
@@ -44,7 +46,7 @@ class RootCause:
     status: str = OPEN
     reason: str = ""
     facts: list[str] = field(default_factory=list)
-    score: dict = field(default_factory=dict)
+    score: dict[str, Any] = field(default_factory=dict)
 
     @property
     def severity(self) -> str:
@@ -58,7 +60,7 @@ class RootCause:
     def paths(self) -> list[str]:
         return sorted({s.path for s in self.signals if s.path})
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {"key": self.key, "kind": self.kind, "control": self.control, "title": self.title,
                 "severity": self.severity, "sources": self.sources, "components": self.components,
                 "paths": self.paths, "fix": self.fix, "status": self.status, "reason": self.reason,
@@ -78,7 +80,8 @@ def components_for(path: str) -> tuple[list[str], str]:
 
 def control_of(signal: Signal) -> str:
     wanted = f"{signal.source}:{signal.rule}"
-    for control, members in policy("equivalences.json")["controls"].items():
+    controls: dict[str, list[str]] = policy("equivalences.json")["controls"]
+    for control, members in controls.items():
         if wanted in members:
             return control
     return wanted
@@ -155,7 +158,7 @@ def spawns_processes(root: Path = ROOT) -> list[str]:
     return hits
 
 
-def covers(match: dict, cause: RootCause) -> bool:
+def covers(match: dict[str, Any], cause: RootCause) -> bool:
     """An acceptance closes a cause only if it covers every signal in it.
 
     A cause can hold several files (misconfigurations are grouped by directory)
@@ -170,7 +173,7 @@ def covers(match: dict, cause: RootCause) -> bool:
     return bool(cause.signals) and all(covered(s) for s in cause.signals)
 
 
-def apply_evidence(causes: list[RootCause], graph: Graph, runtime: dict | None, root: Path = ROOT,
+def apply_evidence(causes: list[RootCause], graph: Graph, runtime: dict[str, Any] | None, root: Path = ROOT,
                    today: date | None = None) -> None:
     today = today or date.today()
     accepted = policy("accepted-risks.json")["accepted"]

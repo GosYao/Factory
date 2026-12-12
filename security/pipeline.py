@@ -18,8 +18,10 @@ import json
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from . import correlate, droid, findings, intel, ranking, reach
 from .correlate import ACCEPTED, DISPROVED, OPEN
@@ -36,7 +38,7 @@ def git(*args: str) -> str:
         return ""
 
 
-def load_signals(scan_dir: Path, tree_only: bool = False) -> tuple[list[findings.Signal], list[dict], list[str]]:
+def load_signals(scan_dir: Path, tree_only: bool = False) -> tuple[list[findings.Signal], list[dict[str, Any]], list[str]]:
     """(signals, scanner results, problems). A scanner that could not run is a problem, never clean."""
     signals: list[findings.Signal] = []
     results, problems = [], []
@@ -71,7 +73,7 @@ def load_signals(scan_dir: Path, tree_only: bool = False) -> tuple[list[findings
     return signals, results, problems
 
 
-def gates(scan_dir: Path) -> list[dict]:
+def gates(scan_dir: Path) -> list[dict[str, Any]]:
     out = []
     for name in ("gate-semgrep.json", "gate-trivy.json"):
         path = scan_dir / name
@@ -81,8 +83,8 @@ def gates(scan_dir: Path) -> list[dict]:
     return out
 
 
-def funnel(signals: list[findings.Signal], causes: list[correlate.RootCause], ranked: list[correlate.RootCause]) -> dict:
-    reasons = Counter()
+def funnel(signals: list[findings.Signal], causes: list[correlate.RootCause], ranked: list[correlate.RootCause]) -> dict[str, Any]:
+    reasons: Counter[str] = Counter()
     for c in causes:
         if c.status == DISPROVED:
             reasons[c.reason.split(":", 1)[0]] += 1
@@ -127,7 +129,8 @@ def evidence_for_model(ranked: list[correlate.RootCause], graph: reach.Graph, in
     return "\n".join(lines) + "\n"
 
 
-def triage(ranked, graph, intel_line, work: Path, use_model: bool, say) -> tuple[ranking.Merge, dict | None]:
+def triage(ranked: list[correlate.RootCause], graph: reach.Graph, intel_line: str, work: Path, use_model: bool,
+           say: Callable[[str], None]) -> tuple[ranking.Merge, dict[str, Any] | None]:
     if not ranked:
         return ranking.merge(ranked, None), None
     meta, instructions = droid.load_droid(ROOT / TRIAGE_FILE)
@@ -147,8 +150,9 @@ def triage(ranked, graph, intel_line, work: Path, use_model: bool, say) -> tuple
     return ranking.merge(ranked, run["text"] if run["ok"] else None), run
 
 
-def build(scan_dir: Path, runtime: dict | None, probes: dict | None, offline: bool, use_model: bool,
-          work: Path, say=lambda line: None, tree_only: bool = False) -> dict:
+def build(scan_dir: Path, runtime: dict[str, Any] | None, probes: dict[str, Any] | None, offline: bool,
+          use_model: bool, work: Path, say: Callable[[str], None] = lambda line: None,
+          tree_only: bool = False) -> dict[str, Any]:
     signals, results, problems = load_signals(scan_dir, tree_only)
     graph = reach.build(ROOT)
     causes = correlate.group(signals, graph)
@@ -183,7 +187,7 @@ def build(scan_dir: Path, runtime: dict | None, probes: dict | None, offline: bo
     }
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scan-dir", type=Path, default=ROOT / ".security" / "out")
     parser.add_argument("--runtime", type=Path, help="runtime probe result (loaded packages)")
@@ -195,7 +199,7 @@ def main(argv=None) -> int:
                         help="this change's tree only: no deployed-image scan or staging evidence (pull requests)")
     args = parser.parse_args(argv)
 
-    def say(line):
+    def say(line: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)

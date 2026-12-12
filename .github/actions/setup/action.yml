@@ -1,5 +1,5 @@
 name: Security loop setup
-description: Python venv with the app and security requirements, the pinned scanners, Terraform, and optionally the droid CLI.
+description: Python venv with the app, security and dev requirements (mypy and stubs), the pinned scanners, Terraform, and optionally the droid CLI.
 inputs:
   droid:
     description: Install the droid CLI (needs FACTORY_API_KEY at run time)
@@ -14,7 +14,7 @@ runs:
       shell: bash
       run: |
         python -m venv .venv
-        .venv/bin/pip install --quiet --disable-pip-version-check -r app/requirements.txt -r security/requirements.txt
+        .venv/bin/pip install --quiet --disable-pip-version-check -r app/requirements.txt -r security/requirements.txt -r requirements-dev.txt
     - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: .tools

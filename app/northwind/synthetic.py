@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import random
 from datetime import date, datetime, time, timedelta, timezone
+from typing import Any
 
 from .formatting import add_business_days, business_days_between
 from .settings import TORONTO
@@ -42,7 +43,7 @@ CLOSED_ACCOUNTS = 260
 
 ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
-CUSTOMERS = {
+CUSTOMERS: dict[str, dict[str, Any]] = {
     "avery": {"customer_id": "NW40871Q4471", "name": "Avery Sample", "initials": "AS", "since": 2014,
               "language": "en", "transit": "00412", "account": {"type": "chequing", "masked": "•••• 4471"}},
     "jordan": {"customer_id": "NW52290X8820", "name": "Jordan Exemple", "initials": "JE", "since": 2019,
@@ -62,8 +63,8 @@ class Generator:
     def __init__(self, seed: int = 20261201):
         self.rng = random.Random(seed)
         self.used_ids: set[str] = set()
-        self.orders: list[dict] = []
-        self.archive: list[dict] = []
+        self.orders: list[dict[str, Any]] = []
+        self.archive: list[dict[str, Any]] = []
 
     # identifiers -----------------------------------------------------------
     def customer_id(self) -> str:
@@ -93,7 +94,7 @@ class Generator:
         return utc(d, self.rng.randint(start_hour, end_hour), self.rng.randint(0, 59))
 
     # records ---------------------------------------------------------------
-    def base(self, oid: str, kind: str, created_at: str, customer_id: str, transit: str, contact: str) -> dict:
+    def base(self, oid: str, kind: str, created_at: str, customer_id: str, transit: str, contact: str) -> dict[str, Any]:
         created_local = datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone(TORONTO)
         return {
             "id": oid, "record": "order", "type": kind, "customer_id": customer_id,
@@ -102,7 +103,7 @@ class Generator:
             "contact_hash": contact,
         }
 
-    def place(self, item: dict, open_: bool) -> dict:
+    def place(self, item: dict[str, Any], open_: bool) -> dict[str, Any]:
         if open_:
             item["open_flag"] = "OPEN"
             self.orders.append(item)
@@ -112,7 +113,7 @@ class Generator:
 
     def card(self, ordered: date, *, delivered: date | None, transit: str | None = None, oid: str | None = None,
              customer_id: str | None = None, contact: str | None = None, address: str | None = None,
-             method: str = "regular_mail", hour: int | None = None) -> dict:
+             method: str = "regular_mail", hour: int | None = None) -> dict[str, Any]:
         transit = transit or self.branch()
         created = utc(ordered, hour, 5) if hour is not None else self.when(ordered)
         item = self.base(oid or self.order_id("RC"), "replacement_card", created, customer_id or self.customer_id(),
@@ -134,7 +135,7 @@ class Generator:
         return self.place(item, open_=delivered is None)
 
     def transfer(self, sent_at: str, *, pending: bool, amount: int | None = None, customer_id: str | None = None,
-                 transit: str | None = None, oid: str | None = None, account: str | None = None) -> dict:
+                 transit: str | None = None, oid: str | None = None, account: str | None = None) -> dict[str, Any]:
         item = self.base(oid or self.order_id("ET"), "etransfer", sent_at, customer_id or self.customer_id(),
                          transit or self.branch(), self.contact())
         if amount is None:
@@ -159,7 +160,7 @@ class Generator:
         return self.place(item, open_=pending)
 
     def simple(self, kind: str, created: date, *, open_: bool, customer_id: str | None = None,
-               contact: str | None = None, hour: int | None = None) -> dict:
+               contact: str | None = None, hour: int | None = None) -> dict[str, Any]:
         prefix = {"cheque_book": "CB", "document_request": "DR"}[kind]
         created_at = utc(created, hour, 20) if hour is not None else self.when(created)
         item = self.base(self.order_id(prefix), kind, created_at, customer_id or self.customer_id(),
@@ -174,7 +175,7 @@ class Generator:
         return self.place(item, open_=open_)
 
     def closed_account(self, customer_id: str, closed_on: date, contact: str, *, rid: str | None = None,
-                       kind: str = "savings", transit: str | None = None) -> dict:
+                       kind: str = "savings", transit: str | None = None) -> dict[str, Any]:
         item = {
             "id": rid or self.order_id("AC"), "record": "closed_account", "account_type": kind,
             "customer_id": customer_id, "customer_ref": "Client ••• " + customer_id[-4:],
@@ -194,7 +195,7 @@ class Generator:
             d += timedelta(days=1)
         return out
 
-    def build(self) -> tuple[list[dict], list[dict]]:
+    def build(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         nov = self.days(date(2026, 11, 1), date(2026, 11, 30))
         nov_weekdays = [d for d in nov if d.weekday() < 5]
 
@@ -294,11 +295,11 @@ class Generator:
         return self.orders, self.archive
 
 
-def build_dataset(seed: int = 20261201) -> tuple[list[dict], list[dict]]:
+def build_dataset(seed: int = 20261201) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     return Generator(seed).build()
 
 
-def seed_cases() -> list[dict]:
+def seed_cases() -> list[dict[str, Any]]:
     """Starting work items for the two agents, matching the design mockup."""
     c = CUSTOMERS
     return [
@@ -345,11 +346,11 @@ def seed_cases() -> list[dict]:
 # the account is only accepted while NW_DEMO_ENABLED is on, and its agent runs
 # are capped per visitor and per day.
 DEMO_PASSWORD = "northwind-demo"
-DEMO_ACCOUNT = {"username": "demo", "display_name": "Demo visitor", "initials": "DV", "staff_id": "demo",
+DEMO_ACCOUNT: dict[str, Any] = {"username": "demo", "display_name": "Demo visitor", "initials": "DV", "staff_id": "demo",
                 "agents": ["support", "reporting"], "demo": True,
                 "title": {"en": "Public demo account", "fr": "Compte de démonstration public"}}
 
-STAFF = [
+STAFF: list[dict[str, Any]] = [
     {"username": "atremblay", "display_name": "A. Tremblay", "initials": "AT", "staff_id": "20418",
      "agents": ["support"], "title": {"en": "Contact Centre", "fr": "Centre de contact"}},
     {"username": "mokafor", "display_name": "M. Okafor", "initials": "MO", "staff_id": "31207",
@@ -360,7 +361,7 @@ STAFF = [
 ]
 
 
-def late_card(item: dict) -> bool:
+def late_card(item: dict[str, Any]) -> bool:
     ordered = date.fromisoformat(item["ordered_on"])
     end = date.fromisoformat(item["delivered_on"]) if item.get("delivered_on") else AS_OF
     return business_days_between(ordered, end) > 7

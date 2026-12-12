@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from .correlate import OPEN, RootCause, policy
 from .intel import Intel
@@ -60,11 +61,12 @@ def exploitability(cause: RootCause, intel: Intel | None) -> tuple[float, str]:
     if cves:
         if intel is None or intel.kev is None or intel.epss is None:
             return 0.6, "exploit intelligence unavailable, assumed moderate"
+        scores = intel.epss
         kev = [c for c in cves if c in intel.kev]
         if kev:
             return 1.0, "known exploited (CISA KEV): " + ", ".join(kev)
-        best = max(cves, key=lambda c: intel.epss.get(c, 0.0))
-        p = intel.epss.get(best, 0.0)
+        best = max(cves, key=lambda c: scores.get(c, 0.0))
+        p = scores.get(best, 0.0)
         return epss_band(p), f"not in CISA KEV; highest EPSS {p:.4f} ({best})"
     likely = [LIKELIHOOD[s.likelihood] for s in cause.signals if s.likelihood in LIKELIHOOD]
     if likely:
@@ -89,7 +91,7 @@ def blast_radius(cause: RootCause, graph: Graph) -> tuple[float, str]:
     return w, f"reaches {', '.join(sorted(data))}; worst is {best} ({weights.get(best, {}).get('holds', '?')})"
 
 
-def exposure(cause: RootCause, graph: Graph, probes: dict | None) -> tuple[float, str, list[str]]:
+def exposure(cause: RootCause, graph: Graph, probes: dict[str, Any] | None) -> tuple[float, str, list[str]]:
     assets = policy("assets.json")
     levels = assets["exposure"]
     facts: list[str] = []
@@ -114,7 +116,7 @@ def exposure(cause: RootCause, graph: Graph, probes: dict | None) -> tuple[float
     return x, why, facts
 
 
-def _control_applies(result: dict, cause: RootCause) -> bool:
+def _control_applies(result: dict[str, Any], cause: RootCause) -> bool:
     applies = result.get("applies_to", {})
     cwes = {c.split(":")[0].strip() for s in cause.signals for c in s.cwe}
     rules = {s.rule for s in cause.signals}
@@ -139,7 +141,7 @@ def confidence(cause: RootCause) -> tuple[float, str]:
     return 0.8, "static analysis match, not reproduced"
 
 
-def score(cause: RootCause, graph: Graph, intel: Intel | None, probes: dict | None = None) -> dict:
+def score(cause: RootCause, graph: Graph, intel: Intel | None, probes: dict[str, Any] | None = None) -> dict[str, Any]:
     s = SEVERITY[cause.severity]
     e, e_why = exploitability(cause, intel)
     b, b_why = blast_radius(cause, graph)
@@ -157,7 +159,7 @@ def score(cause: RootCause, graph: Graph, intel: Intel | None, probes: dict | No
     return cause.score
 
 
-def rank(causes: list[RootCause], graph: Graph, intel: Intel | None, probes: dict | None = None) -> list[RootCause]:
+def rank(causes: list[RootCause], graph: Graph, intel: Intel | None, probes: dict[str, Any] | None = None) -> list[RootCause]:
     """Open root causes, scored, highest risk first. Ties keep a stable key order."""
     open_causes = [c for c in causes if c.status == OPEN]
     for c in open_causes:
@@ -178,8 +180,8 @@ class Merge:
     order: list[RootCause]
     used_model: bool
     problem: str
-    reasons: dict           # key -> model's reason
-    departures: list[dict]  # {key, formula_rank, model_rank, justification}
+    reasons: dict[str, str]           # key -> model's reason
+    departures: list[dict[str, Any]]  # {key, formula_rank, model_rank, justification}
 
 
 def parse(text: str, count: int) -> list[tuple[int, str, str]] | None:

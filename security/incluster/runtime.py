@@ -27,15 +27,21 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import uvicorn
+    from fastapi import FastAPI
 
 
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        port: int = s.getsockname()[1]
+        return port
 
 
-def serve(app, port):
+def serve(app: FastAPI, port: int) -> uvicorn.Server:
     import uvicorn
 
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning",
@@ -49,11 +55,12 @@ def serve(app, port):
     raise RuntimeError("uvicorn did not start")
 
 
-def exercise(role: str, port: int) -> list[dict]:
+def exercise(role: str, port: int) -> list[dict[str, int | str]]:
     import httpx
 
     base = f"http://127.0.0.1:{port}"
-    calls = []
+    calls: list[dict[str, int | str]] = []
+    requests: list[tuple[str, str, dict[str, Any] | None]]
     if role == "workspace":
         requests = [("GET", "/healthz", None), ("GET", "/readyz", None), ("GET", "/", None),
                     ("GET", "/static/app.js", None), ("GET", "/api/config", None),
@@ -64,6 +71,7 @@ def exercise(role: str, port: int) -> list[dict]:
                     ("POST", "/v1/respond", {"case": {}, "history": [{"role": "user", "text": "status?"}]})]
     with httpx.Client(base_url=base, timeout=30, headers={"X-NW-CSRF": "1"}) as client:
         for method, path, body in requests:
+            status: int | str
             try:
                 status = client.request(method, path, json=body).status_code
             except httpx.HTTPError as error:
@@ -146,7 +154,8 @@ def main(role: str, out: str) -> int:
     server.should_exit = True
     owners, versions = dpkg_owner_map()
     files = mapped_files()
-    loaded, unowned = {}, []
+    loaded: dict[str, list[str]] = {}
+    unowned: list[str] = []
     for path in files:
         package = owner_of(path, owners)
         if package:

@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 POLICY = ROOT / "security" / "policy" / "autonomy.json"
@@ -44,8 +45,8 @@ def diff_lines(root: Path, base: str, path: str) -> tuple[list[str], list[str]]:
 def class_problem(name: str, removed: list[str], added: list[str]) -> str:
     """Why the diff is not really this change class, or "" when it is."""
     if name == "dependency-patch":
-        def parse(lines):
-            out = {}
+        def parse(lines: list[str]) -> tuple[dict[str, tuple[str, str]] | None, str]:
+            out: dict[str, tuple[str, str]] = {}
             for line in lines:
                 if not line.strip() or line.lstrip().startswith("#"):
                     continue
@@ -67,8 +68,8 @@ def class_problem(name: str, removed: list[str], added: list[str]) -> str:
     if name == "base-image-refresh":
         if len(removed) != len(added) or not added:
             return "changes more than the base image digest"
-        for old, new in zip(removed, added):
-            if DIGEST_LINE.sub("@sha256:X", old) != DIGEST_LINE.sub("@sha256:X", new) or not DIGEST_LINE.search(new):
+        for before, after in zip(removed, added):
+            if DIGEST_LINE.sub("@sha256:X", before) != DIGEST_LINE.sub("@sha256:X", after) or not DIGEST_LINE.search(after):
                 return "changes more than the base image digest"
         return ""
     return f"unknown change class {name}"
@@ -79,8 +80,8 @@ def review_verdict(text: str) -> str:
     return found[-1] if len(found) == 1 else ""
 
 
-def decide(changes: dict[str, tuple[list[str], list[str]]], tier: str, gates: dict | None, review: str,
-           branch: str, policy: dict) -> dict:
+def decide(changes: dict[str, tuple[list[str], list[str]]], tier: str, gates: dict[str, Any] | None, review: str,
+           branch: str, policy: dict[str, Any]) -> dict[str, Any]:
     """changes: path -> (removed lines, added lines)."""
     reasons, change_class = [], ""
     protected = sorted(p for p in changes if matches(p, policy["protected_paths"]))
@@ -118,7 +119,7 @@ def decide(changes: dict[str, tuple[list[str], list[str]]], tier: str, gates: di
             "means": policy["levels"][allowed]}
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--base", required=True)

@@ -6,22 +6,24 @@ place of a computed fact.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from .ranking import TIERS
 
 TIER_ORDER = [name for name, _ in TIERS]
 
 
-def cell(value) -> str:
+def cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
-def subject(queue: dict) -> str:
+def subject(queue: dict[str, Any]) -> str:
     s = queue["subject"]
     scope = " (this change's tree only)" if s.get("scope") == "tree" else ""
     return f"{'the working tree on ' if s['dirty'] else ''}`{s['branch']}` at `{s['head']}`{scope}"
 
 
-def funnel_lines(f: dict) -> list[str]:
+def funnel_lines(f: dict[str, Any]) -> list[str]:
     closed = ", ".join(f"{n} {why}" for why, n in sorted(f["closed_by_evidence"].items())) or "none"
     by_source = ", ".join(f"{src} {n}" for src, n in sorted(f["by_source"].items()))
     return [
@@ -36,7 +38,7 @@ def funnel_lines(f: dict) -> list[str]:
     ]
 
 
-def queue_markdown(queue: dict) -> str:
+def queue_markdown(queue: dict[str, Any]) -> str:
     causes = {c["key"]: c for c in queue["causes"]}
     m = queue["model"]
     lines = [f"## Security queue: {subject(queue)}", "",
@@ -106,7 +108,7 @@ def marker(key: str) -> str:
     return f"<!-- northwind-security:{key} -->"
 
 
-def cause_markdown(cause: dict, row: dict | None = None) -> str:
+def cause_markdown(cause: dict[str, Any], row: dict[str, Any] | None = None) -> str:
     """One root cause: the body of its GitHub issue, and what the fix droid is given."""
     s = cause["score"]
     lines = [marker(cause["key"]), f"**{s['tier']}**, risk {s['risk']}" +
@@ -140,7 +142,7 @@ def UNRANKED_NOTE(problem: str) -> str:
     return f"Model ranking not used ({problem}). The formula's order is shown. Human review required."
 
 
-def signoff_markdown(queue: dict, release: dict) -> str:
+def signoff_markdown(queue: dict[str, Any], release: dict[str, Any]) -> str:
     """The security sign-off a reviewer approves before production.
 
     ``release``: {"ref", "image", "gates": [{name, status, detail}], "verified_fixes": [...],

@@ -1,0 +1,11 @@
+[tool.mypy]
+# Strict type checking for the app, the security loop and the scripts.
+# Run with `make typecheck`.
+python_version = "3.12"
+strict = true
+mypy_path = "app"
+files = ["app/northwind", "app/tests", "security", "scripts"]
+explicit_package_bases = true
+warn_unreachable = true
+pretty = true
+show_error_codes = true

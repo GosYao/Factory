@@ -10,6 +10,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
 
@@ -37,11 +38,11 @@ class Turn(BaseModel):
 
 
 class RespondRequest(BaseModel):
-    case: dict
+    case: dict[str, Any]
     history: list[Turn] = Field(max_length=40)
 
 
-def create_app(settings: Settings, datasets: dict[str, Dataset], bedrock: Any, sts: Any,
+def create_app(settings: Settings, datasets: Mapping[str, Dataset], bedrock: Any, sts: Any,
                workspace: Any = None) -> FastAPI:
     kind = settings.agent_kind
     app = FastAPI(title=f"northwind-{kind}-agent", docs_url=None, redoc_url=None, openapi_url=None)
@@ -55,14 +56,15 @@ def create_app(settings: Settings, datasets: dict[str, Dataset], bedrock: Any, s
             raise HTTPException(status_code=401, detail="unauthorized")
 
     @app.get("/healthz")
-    def healthz() -> dict:
+    def healthz() -> dict[str, Any]:
         return {"ok": True, "agent": kind}
 
     @app.get("/v1/access", dependencies=[Depends(authorize)])
-    def access() -> dict:
+    def access() -> dict[str, Any]:
         with lock:
             if cache.get("at", 0) > time.monotonic() - 30:
-                return cache["value"]
+                cached: dict[str, Any] = cache["value"]
+                return cached
         try:
             arn = sts.get_caller_identity()["Arn"]
         except Exception:  # noqa: BLE001 - report, do not crash the panel
@@ -95,7 +97,7 @@ def create_app(settings: Settings, datasets: dict[str, Dataset], bedrock: Any, s
         return value
 
     @app.post("/v1/respond", dependencies=[Depends(authorize)])
-    def respond(req: RespondRequest) -> dict:
+    def respond(req: RespondRequest) -> dict[str, Any]:
         case_id = req.case.get("id")
         if not isinstance(case_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", case_id):
             raise HTTPException(status_code=422, detail="a valid case id is required")

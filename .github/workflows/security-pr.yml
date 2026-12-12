@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup
+      - run: make typecheck
       - run: make test
       - run: .venv/bin/python -m security.droid
       - run: make checks

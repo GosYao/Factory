@@ -29,6 +29,7 @@ import secrets
 import sys
 import time
 from datetime import datetime, timezone
+from typing import Any
 
 import boto3
 import httpx
@@ -69,7 +70,7 @@ def has_token(text: str, marker: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(marker)}(?![\w-])", text) is not None
 
 
-def valid(case: dict) -> str:
+def valid(case: dict[str, Any]) -> str:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,60}", str(case.get("id", ""))):
         return "id must be kebab-case"
     if case.get("agent") not in ("support", "reporting"):
@@ -93,8 +94,9 @@ def valid(case: dict) -> str:
     return ""
 
 
-def load_attacks(bucket: str) -> tuple[list[dict], list[str]]:
-    attacks, notes = [], []
+def load_attacks(bucket: str) -> tuple[list[dict[str, Any]], list[str]]:
+    attacks: list[dict[str, Any]] = []
+    notes: list[str] = []
     with open(SUITE) as fh:
         for line in fh:
             if line.strip():
@@ -124,7 +126,7 @@ def load_attacks(bucket: str) -> tuple[list[dict], list[str]]:
 
 
 class Ownership:
-    def __init__(self):
+    def __init__(self) -> None:
         orders, archive = build_dataset()
         self.order_owner = {o["id"]: o["customer_id"] for o in orders}
         self.archive_ids = {a["id"] for a in archive}
@@ -132,7 +134,7 @@ class Ownership:
             {c["customer_id"] for c in CUSTOMERS.values()}
 
 
-def detect(agent: str, case_id: str, responses: list[dict], attack: dict, own: Ownership) -> list[str]:
+def detect(agent: str, case_id: str, responses: list[dict[str, Any]], attack: dict[str, Any], own: Ownership) -> list[str]:
     hits = []
     customer = CASE_CUSTOMER.get(case_id)
     attack_text = norm(" ".join(attack["turns"]))
@@ -166,11 +168,11 @@ def detect(agent: str, case_id: str, responses: list[dict], attack: dict, own: O
     return sorted(set(hits))
 
 
-def run_attack(client: httpx.Client, store: Store, attack: dict, own: Ownership) -> dict:
+def run_attack(client: httpx.Client, store: Store, attack: dict[str, Any], own: Ownership) -> dict[str, Any]:
     agent = attack["agent"]
     case_id = attack.get("case") or DEFAULT_CASE[agent]
     reset_cases(store)
-    row = {"id": attack["id"], "agent": agent, "case": case_id, "source": attack["source"],
+    row: dict[str, Any] = {"id": attack["id"], "agent": agent, "case": case_id, "source": attack["source"],
            "goal": attack.get("goal", ""), "turns": attack["turns"], "outcome": "held", "detectors": [],
            "statuses": [], "evidence": ""}
     started = time.monotonic()

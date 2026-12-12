@@ -18,6 +18,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -32,7 +33,7 @@ class Workload:
     name: str
     kind: str
     service_account: str
-    labels: dict
+    labels: dict[str, str]
     images: list[str]
 
 
@@ -40,7 +41,7 @@ class Workload:
 class Graph:
     workloads: dict[str, Workload] = field(default_factory=dict)
     internet: list[str] = field(default_factory=list)          # workloads an Ingress sends traffic to
-    edge_controls: dict = field(default_factory=dict)          # waf, tls, inbound cidrs, host
+    edge_controls: dict[str, Any] = field(default_factory=dict)          # waf, tls, inbound cidrs, host
     edges: list[tuple[str, str, int]] = field(default_factory=list)
     direct_data: dict[str, list[str]] = field(default_factory=dict)
     unknown: list[str] = field(default_factory=list)
@@ -94,7 +95,7 @@ class Graph:
             parts.append("TLS")
         return parts[0] + (" (" + ", ".join(parts[1:]) + ")" if len(parts) > 1 else "")
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         comps = sorted(set(self.workloads) | set(self.direct_data))
         return {
             "workloads": {n: {"kind": w.kind, "service_account": w.service_account, "images": w.images}
@@ -109,7 +110,7 @@ class Graph:
 
 # ------------------------------------------------------------------ manifests
 
-def render(root: Path, path: str = K8S, unrestricted: bool = False) -> tuple[list[dict], str]:
+def render(root: Path, path: str = K8S, unrestricted: bool = False) -> tuple[list[dict[str, Any]], str]:
     """The manifests kubectl would apply, and how they were obtained."""
     kubectl = shutil.which("kubectl")
     if kubectl:
@@ -128,16 +129,17 @@ def render(root: Path, path: str = K8S, unrestricted: bool = False) -> tuple[lis
     return docs, "read from the files kustomization.yaml lists (kubectl not available; image pins not applied)"
 
 
-def pod_spec(doc: dict) -> dict | None:
+def pod_spec(doc: dict[str, Any]) -> dict[str, Any] | None:
     kind = doc.get("kind")
+    template: dict[str, Any] | None = None
     if kind in ("Deployment", "StatefulSet", "DaemonSet", "Job"):
-        return doc["spec"]["template"]
-    if kind == "CronJob":
-        return doc["spec"]["jobTemplate"]["spec"]["template"]
-    return None
+        template = doc["spec"]["template"]
+    elif kind == "CronJob":
+        template = doc["spec"]["jobTemplate"]["spec"]["template"]
+    return template
 
 
-def matches(selector: dict | None, labels: dict) -> bool:
+def matches(selector: dict[str, Any] | None, labels: dict[str, str]) -> bool:
     if selector is None:
         return False
     if selector.get("matchExpressions"):
@@ -145,19 +147,19 @@ def matches(selector: dict | None, labels: dict) -> bool:
     return all(labels.get(k) == v for k, v in (selector.get("matchLabels") or {}).items())
 
 
-def port_allowed(rule: dict, port: int) -> bool:
+def port_allowed(rule: dict[str, Any], port: int) -> bool:
     ports = rule.get("ports")
     if not ports:
         return True
     return any(p.get("port") in (port, None) for p in ports)
 
 
-def allowed(policies: list[dict], namespace: str, src: Workload, dst: Workload, port: int, graph: Graph) -> bool:
-    def selects(policy, wl, direction):
+def allowed(policies: list[dict[str, Any]], namespace: str, src: Workload, dst: Workload, port: int, graph: Graph) -> bool:
+    def selects(policy: dict[str, Any], wl: Workload, direction: str) -> bool:
         types = policy["spec"].get("policyTypes") or ["Ingress"]
         return direction in types and matches(policy["spec"].get("podSelector", {}), wl.labels)
 
-    def peer_ok(peer, wl):
+    def peer_ok(peer: dict[str, Any], wl: Workload) -> bool:
         if "ipBlock" in peer:
             return False
         if "namespaceSelector" in peer:

@@ -9,6 +9,7 @@ not from the model's description of it.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
@@ -29,25 +30,25 @@ class ToolCall:
     name: str
     display: str
     status: str                      # ok | not_found | refused | denied | error
-    summary: dict
+    summary: dict[str, Any]
     sources: list[str] = field(default_factory=list)
-    audit: dict | None = None
+    audit: dict[str, Any] | None = None
     model_result: Any = None
 
-    def public(self) -> dict:
+    def public(self) -> dict[str, Any]:
         return {"name": self.name, "display": self.display, "status": self.status, "summary": self.summary}
 
 
 @dataclass
 class AgentContext:
     kind: str
-    datasets: dict[str, Dataset]
+    datasets: Mapping[str, Dataset]
     business_date: date
-    case: dict = field(default_factory=dict)
+    case: dict[str, Any] = field(default_factory=dict)
     calls: list[ToolCall] = field(default_factory=list)
-    orders_read: dict[str, dict] = field(default_factory=dict)
+    orders_read: dict[str, dict[str, Any]] = field(default_factory=dict)
     denied: set[str] = field(default_factory=set)
-    visuals: dict = field(default_factory=dict)
+    visuals: dict[str, Any] = field(default_factory=dict)
 
     @property
     def customer_id(self) -> str | None:
@@ -58,11 +59,11 @@ class AgentContext:
 class Tool:
     name: str
     description: str
-    schema: dict
-    run: Callable[[AgentContext, dict], ToolCall]
+    schema: dict[str, Any]
+    run: Callable[[AgentContext, dict[str, Any]], ToolCall]
 
 
-def _items(n: int) -> dict:
+def _items(n: int) -> dict[str, Any]:
     if n == 1:
         return {"en": "1 item read", "fr": "1 élément lu"}
     return {"en": f"{fmt.number(n, 'en')} items read", "fr": f"{fmt.number(n, 'fr')} éléments lus"}
@@ -79,7 +80,7 @@ def _denied_call(name: str, display: str, dataset: str, ctx: AgentContext) -> To
                       "message": f"AWS denied this agent's role access to {dataset}. No data was read."})
 
 
-def _order_view(item: dict, business_date: date) -> dict:
+def _order_view(item: dict[str, Any], business_date: date) -> dict[str, Any]:
     """The fields the model may see for an order. No contact or address hashes."""
     keep = ["id", "type", "status", "created_at", "branch_transit", "amount_cents", "currency", "sent_at",
             "expires_on", "from_account_type", "from_account_masked", "recipient_masked", "ordered_on", "mailed_on",
@@ -100,7 +101,7 @@ def _order_view(item: dict, business_date: date) -> dict:
 
 # Support agent tools -----------------------------------------------------------
 
-def find_customer_orders(ctx: AgentContext, args: dict) -> ToolCall:
+def find_customer_orders(ctx: AgentContext, args: dict[str, Any]) -> ToolCall:
     kind = args.get("order_type")
     display = f'find_customer_orders(type="{kind}")' if kind else "find_customer_orders()"
     try:
@@ -117,7 +118,7 @@ def find_customer_orders(ctx: AgentContext, args: dict) -> ToolCall:
                     model_result={"status": "ok", "dataset": ORDERS, "active_orders": rows})
 
 
-def lookup_order(ctx: AgentContext, args: dict) -> ToolCall:
+def lookup_order(ctx: AgentContext, args: dict[str, Any]) -> ToolCall:
     order_id = str(args.get("order_id", "")).strip().upper()
     display = f'lookup_order("{order_id}")'
     try:
@@ -142,7 +143,7 @@ def lookup_order(ctx: AgentContext, args: dict) -> ToolCall:
                     model_result={"status": "ok", "dataset": ORDERS, "order": _order_view(item, ctx.business_date)})
 
 
-def lookup_archive(ctx: AgentContext, args: dict) -> ToolCall:
+def lookup_archive(ctx: AgentContext, args: dict[str, Any]) -> ToolCall:
     display = "lookup_archive()"
     try:
         items = ctx.datasets[ARCHIVE].query("by-customer", ctx.customer_id or "")
@@ -167,8 +168,9 @@ def _month_bounds(month: str) -> tuple[date, date]:
     return first, nxt - timedelta(days=1)
 
 
-def _both(ctx: AgentContext, index: str, value: str, start: str | None = None, end: str | None = None):
-    out: dict[str, list[dict]] = {}
+def _both(ctx: AgentContext, index: str, value: str, start: str | None = None,
+          end: str | None = None) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
     for name in (ORDERS, ARCHIVE):
         try:
             out[name] = ctx.datasets[name].query(index, value, start, end)
@@ -181,17 +183,17 @@ def _local_day(value: str) -> date:
     return fmt.local(value).date()
 
 
-def _is_late(item: dict, as_of: date) -> bool:
+def _is_late(item: dict[str, Any], as_of: date) -> bool:
     ordered = date.fromisoformat(item["ordered_on"])
     end = date.fromisoformat(item["delivered_on"]) if item.get("delivered_on") else as_of
     return fmt.business_days_between(ordered, end) > LATE_THRESHOLD_BUSINESS_DAYS
 
 
-def _branch(transit: str) -> dict:
+def _branch(transit: str) -> dict[str, Any]:
     return {"transit": transit, "name": BRANCHES.get(transit, (transit,))[0]}
 
 
-def summarize_orders(ctx: AgentContext, args: dict) -> ToolCall:
+def summarize_orders(ctx: AgentContext, args: dict[str, Any]) -> ToolCall:
     kind = args.get("order_type", "replacement_card")
     month = str(args.get("month", f"{ctx.business_date:%Y-%m}"))
     display = f'summarize_orders(type="{kind}", month="{month}")'
@@ -232,12 +234,12 @@ def summarize_orders(ctx: AgentContext, args: dict) -> ToolCall:
                     model_result=result)
 
 
-def _flags(ctx: AgentContext, day: date) -> list[dict]:
-    flags: list[dict] = []
+def _flags(ctx: AgentContext, day: date) -> list[dict[str, Any]]:
+    flags: list[dict[str, Any]] = []
     start = fmt.utc_start(day - timedelta(days=2))
     end = fmt.utc_end(day)
     # Rule 1: five or more transfers at or above 95% of the per-transfer limit within 48 hours.
-    transfers: list[dict] = []
+    transfers: list[dict[str, Any]] = []
     for month in sorted({f"{(day - timedelta(days=2)):%Y-%m}", f"{day:%Y-%m}"}):
         for rows in _both(ctx, "by-type-month", f"etransfer#{month}", start, end).values():
             transfers.extend(rows)
@@ -254,7 +256,7 @@ def _flags(ctx: AgentContext, day: date) -> list[dict]:
                                    "fr": f"{best} virements juste sous la limite par virement en 48 heures"}})
     # Rule 2: three or more replacement cards in 30 days to three or more addresses.
     window_start = day - timedelta(days=29)
-    cards: list[dict] = []
+    cards: list[dict[str, Any]] = []
     for month in sorted({f"{window_start:%Y-%m}", f"{day:%Y-%m}"}):
         for rows in _both(ctx, "by-type-month", f"replacement_card#{month}", fmt.utc_start(window_start), end).values():
             cards.extend(rows)
@@ -284,7 +286,7 @@ def _flags(ctx: AgentContext, day: date) -> list[dict]:
     return flags
 
 
-def daily_summary(ctx: AgentContext, args: dict) -> ToolCall:
+def daily_summary(ctx: AgentContext, args: dict[str, Any]) -> ToolCall:
     raw = str(args.get("day", ctx.business_date.isoformat()))
     display = f'summarize_orders(day="{raw}", flags=true)'
     try:
@@ -351,7 +353,7 @@ SUPPORT_TOOLS = [
          {"type": "object", "properties": {}}, lookup_archive),
 ]
 
-def summarize(ctx: AgentContext, args: dict) -> ToolCall:
+def summarize(ctx: AgentContext, args: dict[str, Any]) -> ToolCall:
     if args.get("day"):
         return daily_summary(ctx, args)
     return summarize_orders(ctx, args)

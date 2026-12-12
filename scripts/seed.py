@@ -13,7 +13,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
@@ -26,17 +28,21 @@ from northwind.workspace.auth import generate_password, hash_password  # noqa: E
 from northwind.workspace.seeding import ensure_demo_account, reset_cases  # noqa: E402
 from northwind.workspace.store import DynamoTable, Store  # noqa: E402
 
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
+    from mypy_boto3_secretsmanager import SecretsManagerClient
+
 SECRET = "{prefix}/staff-initial-credentials"
-_float_free = lambda item: json.loads(json.dumps(item))  # noqa: E731
+_float_free: Callable[[dict[str, Any]], dict[str, Any]] = lambda item: json.loads(json.dumps(item))  # noqa: E731
 
 
-def write_items(table, items: list[dict]) -> None:
+def write_items(table: Table, items: list[dict[str, Any]]) -> None:
     with table.batch_writer(overwrite_by_pkeys=["id"]) as batch:
         for item in items:
             batch.put_item(Item=_float_free(item))
 
 
-def passwords(sm, rotate: bool, secret: str) -> dict[str, str]:
+def passwords(sm: SecretsManagerClient, rotate: bool, secret: str) -> dict[str, str]:
     current: dict[str, str] = {}
     exists = True
     try:
@@ -60,7 +66,7 @@ def passwords(sm, rotate: bool, secret: str) -> dict[str, str]:
     return current
 
 
-def seed_workspace(store: Store, sm, rotate: bool, reset: bool, secret: str, demo: bool = True) -> None:
+def seed_workspace(store: Store, sm: SecretsManagerClient, rotate: bool, reset: bool, secret: str, demo: bool = True) -> None:
     pw = passwords(sm, rotate, secret)
     for s in STAFF:
         existing = store.user(s["username"]) or {}

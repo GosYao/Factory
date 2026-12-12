@@ -79,12 +79,13 @@ def connect(host: str, port: int) -> tuple[str, str]:
         sock.close()
 
 
-def http_status(method: str, url: str, headers: dict | None = None) -> tuple[str, str]:
+def http_status(method: str, url: str, headers: dict[str, str] | None = None) -> tuple[str, str]:
     """One unauthenticated request. Returns (observed, detail); never sends credentials."""
     import http.client
     import ssl
     from urllib.parse import urlsplit
     parts = urlsplit(url)
+    conn: http.client.HTTPConnection
     if not parts.hostname:
         return "skipped", "no address (environment variable not set)"
     if parts.scheme == "https":
@@ -125,7 +126,8 @@ STARTUP = ("imds", "kubelet", "kube-api", "https-non-aws")
 SETTLE_SECONDS = 20
 
 
-def probe(pid, host, port, expected, severity, prop, why, phase):
+def probe(pid: str, host: str, port: int, expected: str, severity: str, prop: str, why: str,
+          phase: str) -> dict[str, str | bool]:
     observed, detail = connect(host, port)
     passed = observed == expected or (expected == "blocked" and observed == "unresolved")
     print(f"{'PASS' if passed else 'FAIL'} [{phase}] {pid}: expected {expected}, observed {observed} ({detail})",
@@ -135,7 +137,7 @@ def probe(pid, host, port, expected, severity, prop, why, phase):
 
 
 def main(out: str) -> int:
-    rows = []
+    rows: list[dict[str, str | bool]] = []
     # In the VPC CNI's "standard" enforcing mode a new pod is not isolated until
     # its policy is programmed, so the first connections a pod makes can get out.
     for spec in PROBES:

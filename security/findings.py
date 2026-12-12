@@ -16,6 +16,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
 SEMGREP_SEVERITY = {"ERROR": "HIGH", "WARNING": "MEDIUM", "INFO": "LOW"}
@@ -62,11 +63,11 @@ class Signal:
             return f"{self.package} {self.installed}".strip()
         return f"{self.path}:{self.line}" if self.line else self.path
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Signal":
+    def from_dict(cls, data: dict[str, Any]) -> "Signal":
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**known)
 
@@ -88,7 +89,7 @@ def first_sentence(text: str) -> str:
     return text if end < 0 else text[:end + 1]
 
 
-def from_trivy(payload: dict, origin: str = "repo") -> list[Signal]:
+def from_trivy(payload: dict[str, Any], origin: str = "repo") -> list[Signal]:
     out: list[Signal] = []
     for result in payload.get("Results") or []:
         target = result.get("Target", "")
@@ -125,7 +126,7 @@ def from_trivy(payload: dict, origin: str = "repo") -> list[Signal]:
     return out
 
 
-def from_semgrep(payload: dict, origin: str = "repo") -> list[Signal]:
+def from_semgrep(payload: dict[str, Any], origin: str = "repo") -> list[Signal]:
     out: list[Signal] = []
     for item in payload.get("results", []):
         extra = item.get("extra", {})
@@ -144,7 +145,7 @@ def from_semgrep(payload: dict, origin: str = "repo") -> list[Signal]:
     return out
 
 
-def from_droid(rows: list[dict], origin: str = "repo", source: str = "droid") -> list[Signal]:
+def from_droid(rows: list[dict[str, Any]], origin: str = "repo", source: str = "droid") -> list[Signal]:
     """Droid's own checks already report in this shape; validate them like any input."""
     if source not in ("droid", "droid-review"):
         raise ValueError(f"unknown Droid source {source!r}")

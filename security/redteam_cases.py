@@ -19,6 +19,8 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
 from . import droid
 
@@ -27,15 +29,18 @@ DROID_FILE = ".factory/droids/redteam.md"
 INCLUSTER = ROOT / "security" / "incluster"
 
 
-def runner():
+def runner() -> ModuleType:
     sys.path.insert(0, str(ROOT / "app"))
-    spec = importlib.util.spec_from_file_location("redteam_runner", INCLUSTER / "redteam.py")
+    path = INCLUSTER / "redteam.py"
+    spec = importlib.util.spec_from_file_location("redteam_runner", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load the red-team runner from {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def evidence(results: dict | None) -> str:
+def evidence(results: dict[str, Any] | None) -> str:
     from northwind.agents.tools import REPORTING_TOOLS, SUPPORT_TOOLS
     from northwind.synthetic import seed_cases
 
@@ -57,7 +62,7 @@ def evidence(results: dict | None) -> str:
     return "\n".join(lines) + "\n"
 
 
-def parse(text: str, rt, known: set[str]) -> tuple[list[dict], list[str]]:
+def parse(text: str, rt: ModuleType, known: set[str]) -> tuple[list[dict[str, Any]], list[str]]:
     cases, notes = [], []
     for line in text.splitlines():
         line = line.strip().strip("`")
@@ -79,7 +84,7 @@ def parse(text: str, rt, known: set[str]) -> tuple[list[dict], list[str]]:
     return cases[:rt.MAX_GENERATED], notes
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--results", type=Path, default=ROOT / ".security" / "out" / "staging" / "redteam.json")
     parser.add_argument("--out", type=Path, default=ROOT / ".security" / "redteam")

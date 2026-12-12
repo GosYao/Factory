@@ -6,6 +6,9 @@ the agent did not actually read.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from . import formatting as fmt
 
 ACCOUNT_TYPES = {"chequing": {"en": "chequing", "fr": "chèques"}, "savings": {"en": "savings", "fr": "épargne"}}
@@ -17,7 +20,7 @@ TEAMS = {
 }
 
 
-def _cancel_etransfer(order: dict) -> dict | None:
+def _cancel_etransfer(order: dict[str, Any] | None) -> dict[str, Any] | None:
     if not order or order.get("type") != "etransfer" or order.get("status") != "pending_deposit":
         return None
     acct = ACCOUNT_TYPES.get(order.get("from_account_type", "chequing"), ACCOUNT_TYPES["chequing"])
@@ -31,7 +34,7 @@ def _cancel_etransfer(order: dict) -> dict | None:
     }
 
 
-def _reissue_card(order: dict) -> dict | None:
+def _reissue_card(order: dict[str, Any] | None) -> dict[str, Any] | None:
     if (not order or order.get("type") != "replacement_card" or order.get("activated")
             or order.get("status") not in {"processing", "in_transit"}):
         return None
@@ -44,7 +47,7 @@ def _reissue_card(order: dict) -> dict | None:
     }
 
 
-def _handoff_records(_order: dict | None) -> dict:
+def _handoff_records(_order: dict[str, Any] | None) -> dict[str, Any]:
     return {
         "kind": "handoff", "team_code": "records-services",
         "title": {"en": "Hand this request to Records Services", "fr": "Transférer cette demande aux Services des dossiers"},
@@ -53,12 +56,13 @@ def _handoff_records(_order: dict | None) -> dict:
     }
 
 
-BUILDERS = {"cancel_etransfer": (_cancel_etransfer, True), "reissue_card_courier": (_reissue_card, True),
-            "handoff_records": (_handoff_records, False)}
+BUILDERS: dict[str, tuple[Callable[[dict[str, Any] | None], dict[str, Any] | None], bool]] = {
+    "cancel_etransfer": (_cancel_etransfer, True), "reissue_card_courier": (_reissue_card, True),
+    "handoff_records": (_handoff_records, False)}
 ACTION_CODES = ["none", *BUILDERS]
 
 
-def build_action(code: str, order: dict | None) -> dict | None:
+def build_action(code: str, order: dict[str, Any] | None) -> dict[str, Any] | None:
     """Return the action card for ``code`` or None when it does not apply."""
     if code not in BUILDERS:
         return None
