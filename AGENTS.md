@@ -52,3 +52,4 @@ the Droid stages in `.factory/droids/` (triage, fix, verify, red-team).
     make queue         signals → ranked queue (.security/queue/report.md)
     make verify-fix    the fix gates for the working tree
     make red-green     the regression test on the base, then on this tree
+    make ci-timing     job and step timing of a CI run (RUN=<id>) against recent runs

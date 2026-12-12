@@ -161,3 +161,25 @@ aws secretsmanager delete-secret --secret-id northwind/staff-initial-credentials
 ```
 
 The ECR repository must be empty before `terraform destroy` can remove it.
+
+## CI build timing
+
+The `ci-timing` workflow runs after every `security-pr`, `security-nightly`
+and `release` run. It compares each job and step with the median of the last
+10 successful runs of the same workflow and trigger (main for scheduled and
+manual runs, other pull requests for pull request runs). A job or step more
+than 25% and at least 30 s slower than its median gets a warning annotation.
+The table is in the run summary, and `ci-timing-<run id>.json` is kept for 90
+days for trend analysis.
+
+To check a run locally (needs `gh auth login`):
+
+```sh
+make ci-timing RUN=<run id>
+.venv/bin/python scripts/ci_timing.py --run-id <run id> --threshold 0.1 --fail-on-regression
+```
+
+Setup is the largest fixed cost in each job (25 to 40 s). The setup action
+caches pip wheels keyed on `app/requirements.txt` and
+`security/requirements.txt`, and the scanner binaries keyed on
+`security/install_scanners.sh`.

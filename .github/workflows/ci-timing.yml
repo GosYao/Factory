@@ -1,0 +1,38 @@
+# Build timing for every CI run: job and step durations against the median of
+# the last successful runs on main. Advisory; slow jobs get a warning
+# annotation, and the JSON report is kept as an artifact for trend analysis.
+name: ci-timing
+
+on:
+  workflow_run:
+    workflows: [security-pr, security-nightly, release]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  timing:
+    if: ${{ github.event.workflow_run.conclusion != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Base-branch code only: workflow_run never runs a pull request's version of this script.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci_timing.py
+          sparse-checkout-cone-mode: false
+      - name: Timing report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          python3 scripts/ci_timing.py --repo "${{ github.repository }}" --run-id "$RUN_ID" \
+            --summary "$GITHUB_STEP_SUMMARY" --out-json ci-timing.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-timing-${{ github.event.workflow_run.id }}
+          path: ci-timing.json
+          retention-days: 90
