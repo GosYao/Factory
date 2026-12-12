@@ -7,15 +7,22 @@ TARGET  ?=
 BASE    ?=
 export PATH := $(CURDIR)/.tools/bin:$(HOME)/.local/bin:$(PATH)
 
-.PHONY: test app-test security-test scan gate signals checks staging queue queue-offline verify-fix red-green policy-test
+.PHONY: test app-test security-test scripts-test ci-timing scan gate signals checks staging queue queue-offline verify-fix red-green policy-test
 
-test: app-test security-test
+test: app-test security-test scripts-test
 
 app-test:
 	cd app && ../$(PY) -W ignore -m unittest discover -s tests -t .
 
 security-test:
 	$(PY) -W ignore -m unittest discover -s security/tests -t .
+
+scripts-test:
+	$(PY) -W ignore -m unittest discover -s scripts/tests -t scripts
+
+# Job and step timing of one CI run against recent main runs: make ci-timing RUN=<run id>
+ci-timing:
+	GH_TOKEN=$${GH_TOKEN:-$$(gh auth token)} $(PY) scripts/ci_timing.py --run-id $(RUN) --repo $${GITHUB_REPOSITORY:-GosYao/factory}
 
 gate:
 	$(PY) -m security.scanners --profile gate --out-dir $(OUT) semgrep trivy

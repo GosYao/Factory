@@ -10,6 +10,11 @@ runs:
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
       with:
         python-version: "3.12"
+        # Wheels are cached by the hash of the pinned requirements, so a cache hit skips the downloads.
+        cache: pip
+        cache-dependency-path: |
+          app/requirements.txt
+          security/requirements.txt
     - name: Python environment
       shell: bash
       run: |
