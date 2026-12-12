@@ -1,0 +1,43 @@
+# Git hooks for this repository. Install once per clone:
+#
+#     pip install pre-commit && pre-commit install
+#
+# That installs both hook types below. Run everything by hand with
+# `pre-commit run --all-files` (commit stage) or
+# `pre-commit run --hook-stage pre-push --all-files` (the unit tests).
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-ast
+      - id: check-json
+      # The Kubernetes manifests hold several documents per file.
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      # Errors only: syntax errors, undefined names and broken comparisons.
+      # Style rules are left to a project-wide ruff configuration.
+      - id: ruff-check
+        args: [--select, "E9,F63,F7,F82", --no-fix]
+
+  - repo: local
+    hooks:
+      - id: unit-tests
+        name: make test (app and security unit tests)
+        entry: make test
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
