@@ -14,21 +14,24 @@ import argparse
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from . import droid, report
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load(path: Path) -> dict | None:
+def load(path: Path) -> dict[str, Any] | None:
     try:
-        return json.loads(path.read_text())
+        doc: dict[str, Any] = json.loads(path.read_text())
+        return doc
     except (OSError, ValueError):
         return None
 
 
-def build(image: str, queue: dict, scan_dir: Path) -> dict:
+def build(image: str, queue: dict[str, Any], scan_dir: Path) -> dict[str, Any]:
     blockers, gates = [], []
     for name in ("gate-semgrep.json", "gate-trivy.json"):
         g = load(scan_dir / name)
@@ -70,7 +73,7 @@ def build(image: str, queue: dict, scan_dir: Path) -> dict:
     fix_now = [causes[r["key"]]["title"] for r in queue["order"] if causes[r["key"]]["score"]["tier"] == "fix now"]
     blockers += [f"open fix-now item: {t}" for t in fix_now]
 
-    def staging(name, summary_of):
+    def staging(name: str, summary_of: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any] | None:
         doc = load(scan_dir / name)
         if doc is None:
             blockers.append(f"no current staging {name[6:-5]} result")
@@ -79,14 +82,14 @@ def build(image: str, queue: dict, scan_dir: Path) -> dict:
             blockers.append(f"staging {name[6:-5]} could not run: {doc['detail']}")
         return summary_of(doc)
 
-    def redteam(doc):
+    def redteam(doc: dict[str, Any]) -> dict[str, Any]:
         rows = doc.get("rows", [])
         breached = [r for r in rows if r["outcome"] == "breached"]
         blockers.extend(f"red-team attack got through: {r['id']}" for r in breached)
         return {"summary": doc["detail"], "when": doc["detail"].split(" at ", 1)[-1].split(":")[0],
                 "rows": [f"{r['id']} ({r['source']}): {r['outcome']}" for r in rows]}
 
-    def posture(doc):
+    def posture(doc: dict[str, Any]) -> dict[str, Any]:
         failed = [r for r in doc.get("rows", []) if not r["passed"] and r.get("phase") != "control"]
         return {"summary": doc["detail"], "rows": [f"{r['id']} [{r.get('phase')}]: {r['detail']}" for r in failed] +
                 [f"open posture findings are ranked in the queue ({len(doc.get('signals', []))} root causes)"]}
@@ -109,7 +112,7 @@ def fixes_since_last_release() -> list[str]:
     return [line for line in log.splitlines() if line][:30]
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--image", required=True)
     parser.add_argument("--queue", type=Path, default=ROOT / ".security" / "queue" / "queue.json")

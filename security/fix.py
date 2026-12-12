@@ -27,6 +27,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 from . import autonomy, droid, report, verify_fix
 
@@ -39,17 +40,17 @@ def git(*args: str, check: bool = True) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=check).stdout.strip()
 
 
-def slug(cause: dict) -> str:
+def slug(cause: dict[str, Any]) -> str:
     rule = cause["signals"][0]["rule"] if cause["signals"] else cause["key"]
     return re.sub(r"[^a-z0-9]+", "-", rule.lower().split("/")[-1]).strip("-")[:40] or "security-fix"
 
 
-def target_of(cause: dict) -> str:
+def target_of(cause: dict[str, Any]) -> str:
     rules = sorted({s["rule"] for s in cause["signals"] if s["rule"].startswith("agent-boundary/")})
     return rules[0] if len(rules) == 1 else ""
 
 
-def pick(queue: dict, key: str | None) -> tuple[dict, dict]:
+def pick(queue: dict[str, Any], key: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
     causes = {c["key"]: c for c in queue["causes"]}
     for row in queue["order"]:
         cause = causes[row["key"]]
@@ -58,7 +59,7 @@ def pick(queue: dict, key: str | None) -> tuple[dict, dict]:
     raise SystemExit(f"fix: {'no open root cause ' + repr(key) if key else 'nothing actionable in the queue'}")
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--key")
     parser.add_argument("--queue", type=Path, default=ROOT / ".security" / "queue" / "queue.json")
@@ -71,7 +72,7 @@ def main(argv=None) -> int:
     if args.revise and not (args.branch and args.base and args.review):
         parser.error("--revise needs --branch, --base and --review")
 
-    def say(line):
+    def say(line: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
     if git("status", "--porcelain"):

@@ -7,7 +7,11 @@ TARGET  ?=
 BASE    ?=
 export PATH := $(CURDIR)/.tools/bin:$(HOME)/.local/bin:$(PATH)
 
-.PHONY: test app-test security-test scan gate signals checks staging queue queue-offline verify-fix red-green policy-test
+.PHONY: typecheck test app-test security-test scan gate signals checks staging queue queue-offline verify-fix red-green policy-test
+
+# mypy in strict mode; settings and the checked paths live in pyproject.toml.
+typecheck:
+	$(PY) -m mypy
 
 test: app-test security-test
 

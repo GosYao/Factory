@@ -26,7 +26,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any, Literal, overload
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / ".tools" / "bin"
@@ -61,19 +63,25 @@ def binary(name: str) -> str | None:
     return None
 
 
-def git(root, *args, text=True):
-    return subprocess.run(["git", *args], cwd=str(root), check=True, capture_output=True, text=text).stdout
+@overload
+def git(root: str | Path, *args: str, text: Literal[True] = ...) -> str: ...
+@overload
+def git(root: str | Path, *args: str, text: Literal[False]) -> bytes: ...
+def git(root: str | Path, *args: str, text: bool = True) -> str | bytes:
+    out: str | bytes = subprocess.run(["git", *args], cwd=str(root), check=True, capture_output=True,
+                                      text=text).stdout
+    return out
 
 
 @contextlib.contextmanager
-def scratch_dir(root):
+def scratch_dir(root: str | Path) -> Iterator[Path]:
     # Outside the checkout: Semgrep skips anything the repository's .gitignore
     # covers, and an export inside an ignored directory would scan as empty.
     with tempfile.TemporaryDirectory(prefix="northwind-scan-") as scratch:
         yield Path(scratch)
 
 
-def export_tree(root, destination, ref=None):
+def export_tree(root: str | Path, destination: str | Path, ref: str | None = None) -> Path:
     """Copy what git would commit into destination: a ref, or the working tree."""
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -99,9 +107,9 @@ def cache_dir() -> str:
     return str(path)
 
 
-def classify(name, profile, returncode, stdout, stderr):
+def classify(name: str, profile: str, returncode: int, stdout: str, stderr: str) -> dict[str, Any]:
     """One scanner run as a result. Anything unexpected is an error, never clean."""
-    result = {"scanner": name, "profile": profile, "label": LABELS[(profile, name)], "status": "error",
+    result: dict[str, Any] = {"scanner": name, "profile": profile, "label": LABELS[(profile, name)], "status": "error",
               "payload": None, "count": 0, "detail": ""}
     try:
         payload = json.loads(stdout)
@@ -132,7 +140,7 @@ def classify(name, profile, returncode, stdout, stderr):
     return result
 
 
-def run(name: str, profile: str, target: str, timeout: int = TIMEOUT_SECONDS) -> dict:
+def run(name: str, profile: str, target: str, timeout: int = TIMEOUT_SECONDS) -> dict[str, Any]:
     exe = binary(name)
     label = LABELS[(profile, name)]
     if not exe:
@@ -163,13 +171,13 @@ def run(name: str, profile: str, target: str, timeout: int = TIMEOUT_SECONDS) ->
     return classify(name, profile, done.returncode, done.stdout, done.stderr)
 
 
-def scan(root, names, profile="gate", ref=None) -> list[dict]:
+def scan(root: str | Path, names: list[str], profile: str = "gate", ref: str | None = None) -> list[dict[str, Any]]:
     with scratch_dir(root) as scratch:
         tree = export_tree(root, scratch / "tree", ref)
         return [run(name, profile, str(tree)) for name in names]
 
 
-def render(result: dict) -> str:
+def render(result: dict[str, Any]) -> str:
     if result["status"] == "error":
         return f"{result['label']}: could not run: {result['detail']}"
     if not result["count"]:
@@ -177,7 +185,7 @@ def render(result: dict) -> str:
     return f"{result['label']}: {result['count']} finding{'s' if result['count'] != 1 else ''}"
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("scanner", nargs="+", choices=["semgrep", "trivy"])
     parser.add_argument("--profile", choices=["gate", "signals"], default="gate")

@@ -17,6 +17,7 @@ import json
 import subprocess
 import sys
 import time
+from typing import Any
 
 PASS, PENDING, FAIL = "pass", "pending", "fail"
 
@@ -29,12 +30,12 @@ def gh(*args: str) -> str:
     return done.stdout
 
 
-def required_checks(rules: list[dict]) -> list[str]:
+def required_checks(rules: list[dict[str, Any]]) -> list[str]:
     return sorted({c["context"] for r in rules if r.get("type") == "required_status_checks"
                    for c in (r.get("parameters") or {}).get("required_status_checks", [])})
 
 
-def decide(required: list[str], checks: list[dict]) -> tuple[str, str]:
+def decide(required: list[str], checks: list[dict[str, Any]]) -> tuple[str, str]:
     if not required:
         return FAIL, "the ruleset requires no status checks, so there is nothing to merge on"
     buckets: dict[str, set[str]] = {}
@@ -49,7 +50,7 @@ def decide(required: list[str], checks: list[dict]) -> tuple[str, str]:
     return PASS, f"all {len(required)} required checks passed"
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pr", required=True)
     parser.add_argument("--head", required=True, help="the commit autonomy.py judged")

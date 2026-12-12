@@ -11,7 +11,9 @@ import json
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, TypeVar
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".security" / "intel"
@@ -19,21 +21,26 @@ KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulner
 EPSS_URL = "https://api.first.org/data/v1/epss"
 DAY = 86400
 
+_T = TypeVar("_T")
 
-def _fetch(url: str, timeout: int = 30) -> dict | None:
+
+def _fetch(url: str, timeout: int = 30) -> dict[str, Any] | None:
     request = urllib.request.Request(url, headers={"User-Agent": "northwind-security/1"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https URLs
-            return json.loads(response.read().decode())
+            payload: dict[str, Any] = json.loads(response.read().decode())
+            return payload
     except (OSError, ValueError):
         return None
 
 
-def _cached(name: str, loader):
+def _cached(name: str, loader: Callable[[], _T | None]) -> _T | None:
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / name
     if path.exists() and time.time() - path.stat().st_mtime < DAY:
-        return json.loads(path.read_text())
+        # The cache file holds what this loader returned on an earlier run.
+        cached: _T = json.loads(path.read_text())
+        return cached
     value = loader()
     if value is not None:
         path.write_text(json.dumps(value))
@@ -53,7 +60,7 @@ def epss(cves: list[str]) -> dict[str, float] | None:
         return {}
     key = "epss-" + hashlib.sha256(",".join(cves).encode()).hexdigest()[:16] + ".json"
 
-    def load():
+    def load() -> dict[str, float] | None:
         scores: dict[str, float] = {}
         for i in range(0, len(cves), 80):
             chunk = cves[i:i + 80]
@@ -70,9 +77,9 @@ def epss(cves: list[str]) -> dict[str, float] | None:
 class Intel:
     """What the ranking asks: is a CVE known exploited, and how likely is exploitation."""
 
-    def __init__(self, cves: list[str], offline: bool = False):
-        self.kev = None if offline else kev()
-        self.epss = None if offline else epss(cves)
+    def __init__(self, cves: list[str], offline: bool = False) -> None:
+        self.kev: set[str] | None = None if offline else kev()
+        self.epss: dict[str, float] | None = None if offline else epss(cves)
 
     def describe(self) -> str:
         parts = ["CISA KEV " + ("loaded" if self.kev is not None else "unavailable"),

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from typing import Any
 
 import boto3
 import httpx
@@ -35,7 +36,7 @@ def session(base: str, user: str, password: str) -> httpx.Client:
     return c
 
 
-def run(c: httpx.Client, case: str, lang: str = "en") -> dict:
+def run(c: httpx.Client, case: str, lang: str = "en") -> dict[str, Any]:
     c.post(f"/api/cases/{case}/open", headers=CSRF)
     t = time.monotonic()
     r = c.post(f"/api/cases/{case}/run", json={"lang": lang}, headers=CSRF)
@@ -45,14 +46,15 @@ def run(c: httpx.Client, case: str, lang: str = "en") -> dict:
     return body
 
 
-def last_response(body: dict) -> dict:
+def last_response(body: dict[str, Any]) -> dict[str, Any]:
     for t in reversed(body.get("turns", [])):
         if t.get("response"):
-            return t["response"]
+            response: dict[str, Any] = t["response"]
+            return response
     return {}
 
 
-def facts(resp: dict, lang: str = "en") -> dict:
+def facts(resp: dict[str, Any], lang: str = "en") -> dict[str, Any]:
     return {f["label"][lang]: f["value"][lang] for f in resp.get("facts", [])}
 
 

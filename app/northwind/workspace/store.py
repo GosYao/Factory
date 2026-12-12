@@ -11,9 +11,13 @@ import secrets
 import threading
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..datasets import plain
+
+if TYPE_CHECKING:
+    from boto3.dynamodb.conditions import ConditionBase
+    from mypy_boto3_dynamodb.service_resource import Table
 
 
 def now_iso() -> str:
@@ -21,17 +25,17 @@ def now_iso() -> str:
 
 
 class DynamoTable:
-    def __init__(self, table: Any):
+    def __init__(self, table: Table):
         self.table = table
 
-    def get(self, pk: str, sk: str, consistent: bool = False) -> dict | None:
+    def get(self, pk: str, sk: str, consistent: bool = False) -> dict[str, Any] | None:
         kwargs: dict[str, Any] = {"Key": {"pk": pk, "sk": sk}}
         if consistent:
             kwargs["ConsistentRead"] = True
         item = self.table.get_item(**kwargs).get("Item")
         return plain(item) if item else None
 
-    def put(self, item: dict, if_absent: bool = False) -> bool:
+    def put(self, item: dict[str, Any], if_absent: bool = False) -> bool:
         from botocore.exceptions import ClientError
 
         kwargs: dict[str, Any] = {"Item": _to_dynamo(item)}
@@ -45,14 +49,14 @@ class DynamoTable:
                 return False
             raise
 
-    def query(self, pk: str, prefix: str | None = None) -> list[dict]:
+    def query(self, pk: str, prefix: str | None = None) -> list[dict[str, Any]]:
         from boto3.dynamodb.conditions import Key
 
-        cond = Key("pk").eq(pk)
+        cond: ConditionBase = Key("pk").eq(pk)
         if prefix:
             cond = cond & Key("sk").begins_with(prefix)
         kwargs: dict[str, Any] = {"KeyConditionExpression": cond}
-        out: list[dict] = []
+        out: list[dict[str, Any]] = []
         while True:
             page = self.table.query(**kwargs)
             out.extend(plain(i) for i in page.get("Items", []))
@@ -60,7 +64,7 @@ class DynamoTable:
                 return out
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
-    def update_if(self, pk: str, sk: str, attr: str, expected: Any, values: dict) -> bool:
+    def update_if(self, pk: str, sk: str, attr: str, expected: Any, values: dict[str, Any]) -> bool:
         from botocore.exceptions import ClientError
 
         names = {f"#k{i}": k for i, k in enumerate(values)}
@@ -97,16 +101,16 @@ class DynamoTable:
 
 
 class MemoryTable:
-    def __init__(self):
-        self.items: dict[tuple[str, str], dict] = {}
+    def __init__(self) -> None:
+        self.items: dict[tuple[str, str], dict[str, Any]] = {}
         self.lock = threading.Lock()
 
-    def get(self, pk, sk, consistent=False):
+    def get(self, pk: str, sk: str, consistent: bool = False) -> dict[str, Any] | None:
         with self.lock:
             item = self.items.get((pk, sk))
             return copy.deepcopy(item) if item else None
 
-    def put(self, item, if_absent=False):
+    def put(self, item: dict[str, Any], if_absent: bool = False) -> bool:
         with self.lock:
             key = (item["pk"], item["sk"])
             if if_absent and key in self.items:
@@ -114,13 +118,13 @@ class MemoryTable:
             self.items[key] = copy.deepcopy(item)
             return True
 
-    def query(self, pk, prefix=None):
+    def query(self, pk: str, prefix: str | None = None) -> list[dict[str, Any]]:
         with self.lock:
             rows = [copy.deepcopy(v) for (p, s), v in self.items.items()
                     if p == pk and (prefix is None or s.startswith(prefix))]
         return sorted(rows, key=lambda r: r["sk"])
 
-    def update_if(self, pk, sk, attr, expected, values):
+    def update_if(self, pk: str, sk: str, attr: str, expected: Any, values: dict[str, Any]) -> bool:
         with self.lock:
             item = self.items.get((pk, sk))
             if not item or item.get(attr) != expected:
@@ -128,11 +132,11 @@ class MemoryTable:
             item.update(copy.deepcopy(values))
             return True
 
-    def delete(self, pk, sk):
+    def delete(self, pk: str, sk: str) -> None:
         with self.lock:
             self.items.pop((pk, sk), None)
 
-    def increment_below(self, pk, sk, limit, ttl):
+    def increment_below(self, pk: str, sk: str, limit: int, ttl: int) -> bool:
         with self.lock:
             item = self.items.setdefault((pk, sk), {"pk": pk, "sk": sk, "count": 0})
             if item["count"] >= limit:
@@ -159,10 +163,10 @@ class Store:
         self.t.get("HEALTH", "PING")
 
     # staff ---------------------------------------------------------------
-    def user(self, username: str) -> dict | None:
+    def user(self, username: str) -> dict[str, Any] | None:
         return self.t.get(f"USER#{username}", "PROFILE")
 
-    def put_user(self, profile: dict) -> None:
+    def put_user(self, profile: dict[str, Any]) -> None:
         self.t.put({"pk": f"USER#{profile['username']}", "sk": "PROFILE", **profile})
 
     def record_failure(self, username: str, now: float, lock_after: int, lock_seconds: int) -> None:
@@ -192,14 +196,14 @@ class Store:
         self.t.put({"pk": f"SESSION#{token_hash}", "sk": "SESSION", "username": username,
                     "expires": expires, "ttl": expires, "created_at": now_iso()})
 
-    def session(self, token_hash: str) -> dict | None:
+    def session(self, token_hash: str) -> dict[str, Any] | None:
         return self.t.get(f"SESSION#{token_hash}", "SESSION")
 
     def delete_session(self, token_hash: str) -> None:
         self.t.delete(f"SESSION#{token_hash}", "SESSION")
 
     # cases ---------------------------------------------------------------
-    def put_case(self, meta: dict, status: str = "new") -> None:
+    def put_case(self, meta: dict[str, Any], status: str = "new") -> None:
         case_id, agent = meta["id"], meta["agent"]
         self.t.put({"pk": f"CASE#{case_id}", "sk": "META", **meta})
         self.t.put({"pk": f"QUEUE#{agent}", "sk": f"CASE#{meta.get('order', 0):03d}#{case_id}", "case_id": case_id,
@@ -209,9 +213,9 @@ class Store:
         for row in self.t.query(f"CASE#{case_id}"):
             self.t.delete(row["pk"], row["sk"])
 
-    def queue(self, agent: str) -> list[dict]:
+    def queue(self, agent: str) -> list[dict[str, Any]]:
         entries = self.t.query(f"QUEUE#{agent}")
-        out = []
+        out: list[dict[str, Any]] = []
         for e in entries:
             meta = self.t.get(f"CASE#{e['case_id']}", "META")
             if meta:
@@ -224,22 +228,22 @@ class Store:
                 e.update(status=status, status_count=count, updated_at=now_iso())
                 self.t.put(e)
 
-    def queue_status(self, agent: str, case_id: str) -> dict | None:
+    def queue_status(self, agent: str, case_id: str) -> dict[str, Any] | None:
         for e in self.t.query(f"QUEUE#{agent}"):
             if e["case_id"] == case_id:
                 return e
         return None
 
-    def case_meta(self, case_id: str) -> dict | None:
+    def case_meta(self, case_id: str) -> dict[str, Any] | None:
         """Resolve current scope without loading turns, actions, or staff data."""
         return self.t.get(f"CASE#{case_id}", "META", consistent=True)
 
-    def case(self, case_id: str) -> dict | None:
+    def case(self, case_id: str) -> dict[str, Any] | None:
         rows = self.t.query(f"CASE#{case_id}")
         meta = next((r for r in rows if r["sk"] == "META"), None)
         if not meta:
             return None
-        turns = []
+        turns: list[dict[str, Any]] = []
         for r in rows:
             if r["sk"].startswith("TURN#"):
                 if "payload" in r:
@@ -255,8 +259,8 @@ class Store:
             "referrals": {int(r["index"]): r for r in rows if r["sk"].startswith("REFERRAL#")},
         }
 
-    def add_turn(self, case_id: str, number: int, role: str, actor: str, *, text: dict | None = None,
-                 response: dict | None = None, lang: str | None = None) -> bool:
+    def add_turn(self, case_id: str, number: int, role: str, actor: str, *, text: dict[str, Any] | None = None,
+                 response: dict[str, Any] | None = None, lang: str | None = None) -> bool:
         item: dict[str, Any] = {"pk": f"CASE#{case_id}", "sk": f"TURN#{number:04d}", "n": number, "role": role,
                                 "actor": actor, "created_at": now_iso()}
         if text is not None:
@@ -267,12 +271,12 @@ class Store:
             item["payload"] = json.dumps(response, ensure_ascii=False)
         return self.t.put(item, if_absent=True)
 
-    def add_audit(self, case_id: str, actor: str, text: dict, at: str | None = None, kind: str = "event") -> None:
+    def add_audit(self, case_id: str, actor: str, text: dict[str, Any], at: str | None = None, kind: str = "event") -> None:
         at = at or now_iso()
         self.t.put({"pk": f"CASE#{case_id}", "sk": f"AUDIT#{at}#{secrets.token_hex(3)}", "at": at, "actor": actor,
                     "text": text, "kind": kind})
 
-    def propose(self, case_id: str, turn: int, action: dict) -> None:
+    def propose(self, case_id: str, turn: int, action: dict[str, Any]) -> None:
         self.t.put({"pk": f"CASE#{case_id}", "sk": f"ACTION#{turn:04d}", "turn": turn, "status": "proposed",
                     "proposed_at": now_iso(), **action})
 
@@ -280,15 +284,15 @@ class Store:
         return self.t.update_if(f"CASE#{case_id}", action_sk, "status", "proposed",
                                 {"status": status, "decided_by": by, "decided_at": at})
 
-    def add_team_item(self, team_code: str, case_id: str, payload: dict) -> None:
+    def add_team_item(self, team_code: str, case_id: str, payload: dict[str, Any]) -> None:
         at = now_iso()
         self.t.put({"pk": f"TEAM#{team_code}", "sk": f"{at}#{case_id}", "case_id": case_id, "created_at": at,
                     "status": "open", **payload})
 
-    def team_items(self, team_code: str) -> list[dict]:
+    def team_items(self, team_code: str) -> list[dict[str, Any]]:
         return self.t.query(f"TEAM#{team_code}")
 
-    def add_summary(self, case_id: str, by: str, at: str, payload: dict) -> bool:
+    def add_summary(self, case_id: str, by: str, at: str, payload: dict[str, Any]) -> bool:
         ok = self.t.put({"pk": f"CASE#{case_id}", "sk": "SUMMARY", "by": by, "at": at}, if_absent=True)
         if ok:
             self.t.put({"pk": f"REPORT#daily-summary#{at[:10]}", "sk": f"{at}#{case_id}", "case_id": case_id,

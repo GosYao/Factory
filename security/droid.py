@@ -19,19 +19,29 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, Required, TypedDict
 
 ROOT = Path(__file__).resolve().parent.parent
 LINEAGE = ROOT / "security" / "policy" / "lineage.json"
 TIMEOUT_SECONDS = 900
 
 
-def load_droid(path: Path) -> tuple[dict, str]:
+class Stage(TypedDict, total=False):
+    model: Required[str]
+    family: Required[str | None]
+    file: str
+    effort: str | None
+    tools: str | None
+
+
+def load_droid(path: Path) -> tuple[dict[str, str], str]:
     """(frontmatter, instructions) of a custom droid file."""
     match = re.match(r"---\n(.*?)\n---\n(.*)", Path(path).read_text(), re.S)
     if not match:
         raise ValueError(f"{path} has no frontmatter")
-    meta = {}
+    meta: dict[str, str] = {}
     for line in match.group(1).splitlines():
         key, _, value = line.partition(":")
         if value.strip():
@@ -47,12 +57,12 @@ def family(model: str, families: dict[str, str]) -> str | None:
     return None
 
 
-def lineage(root: Path = ROOT, overrides: dict[str, str] | None = None) -> tuple[dict[str, dict], list[str]]:
+def lineage(root: Path = ROOT, overrides: dict[str, str] | None = None) -> tuple[dict[str, Stage], list[str]]:
     """({stage: {model, family}}, problems). Empty problems means every pairing is allowed."""
     policy = json.loads((root / "security" / "policy" / "lineage.json").read_text())
     families = policy["families"]
-    stages: dict[str, dict] = {"author": {"model": "(people and Anthropic models)", "family": policy["author_family"]},
-                               "agent_runtime": {"model": "(Bedrock Claude)", "family": policy["agent_runtime_family"]}}
+    stages: dict[str, Stage] = {"author": {"model": "(people and Anthropic models)", "family": policy["author_family"]},
+                                "agent_runtime": {"model": "(Bedrock Claude)", "family": policy["agent_runtime_family"]}}
     problems = []
     for stage, file in policy["stages"].items():
         try:
@@ -69,7 +79,7 @@ def lineage(root: Path = ROOT, overrides: dict[str, str] | None = None) -> tuple
         stages[stage] = {"model": model, "family": fam, "file": file, "effort": meta.get("reasoningEffort"),
                          "tools": meta.get("tools")}
     for a, b in policy["must_differ"]:
-        fa, fb = stages.get(a, {}).get("family"), stages.get(b, {}).get("family")
+        fa, fb = (stages[s]["family"] if s in stages else None for s in (a, b))
         if fa and fb and fa == fb:
             problems.append(f"{a} ({stages[a]['model']}) and {b} ({stages[b]['model']}) are both {fa} models")
     return stages, problems
@@ -81,10 +91,10 @@ def binary() -> str | None:
 
 
 def run(prompt_file: Path, model: str, effort: str | None, cwd: Path, timeout: int = TIMEOUT_SECONDS,
-        auto: str | None = None, say=lambda line: None) -> dict:
+        auto: str | None = None, say: Callable[[str], None] = lambda line: None) -> dict[str, Any]:
     """Run the model on the prompt and report what happened. Read-only unless ``auto`` is given."""
-    result = {"ok": False, "text": "", "requested": model, "model": None, "effort": None, "credits": None,
-              "seconds": None, "turns": None, "session": None, "error": "", "tools": []}
+    result: dict[str, Any] = {"ok": False, "text": "", "requested": model, "model": None, "effort": None, "credits": None,
+                              "seconds": None, "turns": None, "session": None, "error": "", "tools": []}
     exe = binary()
     if not exe:
         result["error"] = "the droid CLI is not installed"
@@ -104,7 +114,7 @@ def run(prompt_file: Path, model: str, effort: str | None, cwd: Path, timeout: i
         return result
     expired = threading.Event()
 
-    def stop():
+    def stop() -> None:
         expired.set()
         process.kill()
 
@@ -112,7 +122,8 @@ def run(prompt_file: Path, model: str, effort: str | None, cwd: Path, timeout: i
     timer.start()
     noise = []
     try:
-        for line in process.stdout:
+        # stdout=PIPE, so this is never None.
+        for line in process.stdout or ():
             try:
                 event = json.loads(line)
             except ValueError:
@@ -153,7 +164,7 @@ def run(prompt_file: Path, model: str, effort: str | None, cwd: Path, timeout: i
     return result
 
 
-def describe(run_result: dict, stage: str, file: str) -> str:
+def describe(run_result: dict[str, Any], stage: str, file: str) -> str:
     named = f"`{run_result['requested']}` (named in `{file}`)"
     if not run_result["ok"]:
         return f"**{stage} model:** {named}. No usable result: {run_result['error']}."
@@ -165,7 +176,7 @@ def describe(run_result: dict, stage: str, file: str) -> str:
     return f"**{stage} model:** {named}, reasoning `{run_result['effort']}`. {', '.join(numbers)}."
 
 
-def probe(stages: dict[str, dict], root: Path = ROOT) -> list[str]:
+def probe(stages: dict[str, Stage], root: Path = ROOT) -> list[str]:
     """Problems running each stage's model on a one-line prompt (policy blocks, missing CLI, auth)."""
     import tempfile
     problems = []
@@ -181,7 +192,7 @@ def probe(stages: dict[str, dict], root: Path = ROOT) -> list[str]:
     return problems
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     import argparse
     parser = argparse.ArgumentParser(description="Check model lineage, and with --probe that each model runs.")
     parser.add_argument("--probe", action="store_true")

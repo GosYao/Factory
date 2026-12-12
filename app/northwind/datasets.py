@@ -6,10 +6,15 @@ AccessDeniedException here is the real control, not a simulation.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from botocore.exceptions import ClientError
+
+if TYPE_CHECKING:
+    from boto3.dynamodb.conditions import ConditionBase
+    from mypy_boto3_dynamodb.service_resource import DynamoDBServiceResource
 
 ORDERS = "customer-orders"
 ARCHIVE = "customer-archive"
@@ -46,41 +51,41 @@ def plain(value: Any) -> Any:
 class Dataset(Protocol):
     name: str
 
-    def get(self, item_id: str) -> dict | None: ...
+    def get(self, item_id: str) -> dict[str, Any] | None: ...
 
-    def query(self, index: str, value: str, start: str | None = None, end: str | None = None) -> list[dict]: ...
+    def query(self, index: str, value: str, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]: ...
 
     def probe(self) -> bool: ...
 
 
 class DynamoDataset:
-    def __init__(self, name: str, table_name: str, resource: Any):
+    def __init__(self, name: str, table_name: str, resource: DynamoDBServiceResource):
         self.name = name
         self.table = resource.Table(table_name)
 
-    def _call(self, fn, **kwargs):
+    def _call[**P, R](self, fn: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
         try:
-            return fn(**kwargs)
+            return fn(*args, **kwargs)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in _DENIED_CODES:
                 raise AccessDenied(self.name) from None
             raise
 
-    def get(self, item_id: str) -> dict | None:
+    def get(self, item_id: str) -> dict[str, Any] | None:
         item = self._call(self.table.get_item, Key={"id": item_id}).get("Item")
         return plain(item) if item else None
 
-    def query(self, index: str, value: str, start: str | None = None, end: str | None = None) -> list[dict]:
+    def query(self, index: str, value: str, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
         from boto3.dynamodb.conditions import Key
 
         hash_key, range_key = INDEXES[index]
-        cond = Key(hash_key).eq(value)
+        cond: ConditionBase = Key(hash_key).eq(value)
         if start is not None and end is not None:
             cond = cond & Key(range_key).between(start, end)
         elif start is not None:
             cond = cond & Key(range_key).gte(start)
         kwargs: dict[str, Any] = {"IndexName": index, "KeyConditionExpression": cond}
-        items: list[dict] = []
+        items: list[dict[str, Any]] = []
         while True:
             page = self._call(self.table.query, **kwargs)
             items.extend(plain(i) for i in page.get("Items", []))
@@ -100,23 +105,23 @@ class DynamoDataset:
 class MemoryDataset:
     """In-process stand-in used by tests and local runs."""
 
-    def __init__(self, name: str, items: list[dict], denied: bool = False):
+    def __init__(self, name: str, items: list[dict[str, Any]], denied: bool = False):
         self.name = name
         self.items = {i["id"]: i for i in items}
         self.denied = denied
 
-    def _check(self):
+    def _check(self) -> None:
         if self.denied:
             raise AccessDenied(self.name)
 
-    def get(self, item_id: str) -> dict | None:
+    def get(self, item_id: str) -> dict[str, Any] | None:
         self._check()
         return self.items.get(item_id)
 
-    def query(self, index: str, value: str, start: str | None = None, end: str | None = None) -> list[dict]:
+    def query(self, index: str, value: str, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
         self._check()
         hash_key, range_key = INDEXES[index]
-        out = []
+        out: list[dict[str, Any]] = []
         for item in self.items.values():
             if item.get(hash_key) != value or range_key not in item:
                 continue

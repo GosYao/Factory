@@ -23,6 +23,7 @@ import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 BUCKET = "northwind-security-116933114817"
@@ -73,7 +74,7 @@ def fetch(bucket: str, into: Path) -> list[str]:
     return problems
 
 
-def age_problem(doc: dict, name: str, now: datetime) -> str:
+def age_problem(doc: dict[str, Any], name: str, now: datetime) -> str:
     try:
         at = datetime.fromisoformat(doc["at"])
     except (KeyError, ValueError):
@@ -83,7 +84,7 @@ def age_problem(doc: dict, name: str, now: datetime) -> str:
     return ""
 
 
-def posture(doc: dict) -> tuple[dict, dict]:
+def posture(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     rows = doc.get("rows", [])
     signals = []
     startup = [r for r in rows if r.get("phase") == "startup" and not r["passed"]]
@@ -122,7 +123,7 @@ def posture(doc: dict) -> tuple[dict, dict]:
     return out, {"controls": controls}
 
 
-def redteam(doc: dict) -> dict:
+def redteam(doc: dict[str, Any]) -> dict[str, Any]:
     rows = doc.get("rows", [])
     errors = [r for r in rows if r["outcome"] == "error"]
     signals = []
@@ -163,7 +164,7 @@ def redteam(doc: dict) -> dict:
             "rows": rows, "signals": signals}
 
 
-def scanned_versions(image_scan: dict) -> dict[str, str]:
+def scanned_versions(image_scan: dict[str, Any]) -> dict[str, str]:
     """Package → installed version, for every package Trivy reported in the image."""
     out = {}
     for result in (image_scan.get("payload") or {}).get("Results", []):
@@ -172,7 +173,7 @@ def scanned_versions(image_scan: dict) -> dict[str, str]:
     return out
 
 
-def runtime(docs: dict[str, dict], image_scan: dict | None) -> tuple[dict | None, str]:
+def runtime(docs: dict[str, dict[str, Any]], image_scan: dict[str, Any] | None) -> tuple[dict[str, Any] | None, str]:
     missing = [r for r in ROLES if r not in docs]
     if missing:
         return None, "runtime result missing for " + ", ".join(missing)
@@ -201,11 +202,11 @@ def convert(raw: Path, scan_dir: Path, now: datetime | None = None) -> list[str]
     now = now or datetime.now(timezone.utc)
     problems = []
 
-    def load(name):
+    def load(name: str) -> dict[str, Any] | None:
         path = raw / name
         if not path.exists():
             return None
-        doc = json.loads(path.read_text())
+        doc: dict[str, Any] = json.loads(path.read_text())
         stale = age_problem(doc, name, now)
         if stale:
             problems.append(stale)
@@ -241,7 +242,7 @@ def convert(raw: Path, scan_dir: Path, now: datetime | None = None) -> list[str]
     return problems
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bucket", default=BUCKET)
     parser.add_argument("--from", dest="source", type=Path, help="use results already downloaded to DIR")

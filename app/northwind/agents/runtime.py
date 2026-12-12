@@ -40,16 +40,17 @@ class AgentError(RuntimeError):
     pass
 
 
-def _fact(label_en: str, label_fr: str, value: dict) -> dict:
+def _fact(label_en: str, label_fr: str, value: dict[str, str]) -> dict[str, Any]:
     return {"label": {"en": label_en, "fr": label_fr}, "value": value}
 
 
-def _same(v: str) -> dict:
+def _same(v: str) -> dict[str, str]:
     return {"en": v, "fr": v}
 
 
-def order_facts(order: dict) -> list[dict]:
-    status = STATUS_LABELS.get(order.get("status"), _same(order.get("status", "")))
+def order_facts(order: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_status = order.get("status", "")
+    status = STATUS_LABELS.get(raw_status, _same(raw_status))
     facts = [_fact("Order", "Commande", _same(order["id"]))]
     if order["type"] == "etransfer":
         facts += [_fact("Amount", "Montant", fmt.bilingual_money(order["amount_cents"])),
@@ -80,8 +81,8 @@ def order_facts(order: dict) -> list[dict]:
     return facts
 
 
-def _messages(history: list[dict]) -> list[dict]:
-    msgs: list[dict] = []
+def _messages(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    msgs: list[dict[str, Any]] = []
     for turn in history:
         role = "user" if turn.get("role") == "user" else "assistant"
         text = str(turn.get("text") or "").strip()
@@ -98,7 +99,7 @@ def _messages(history: list[dict]) -> list[dict]:
     return msgs
 
 
-def run(kind: str, ctx: AgentContext, history: list[dict], client: Any, model_id: str) -> dict:
+def run(kind: str, ctx: AgentContext, history: list[dict[str, Any]], client: Any, model_id: str) -> dict[str, Any]:
     started = time.monotonic()
     tools = {t.name: t for t in TOOLSETS[kind]}
     specs = [{"toolSpec": {"name": t.name, "description": t.description, "inputSchema": {"json": t.schema}}}
@@ -108,7 +109,7 @@ def run(kind: str, ctx: AgentContext, history: list[dict], client: Any, model_id
     messages = _messages(history)
     system = system_prompt(kind, ctx.case, ctx.business_date)
     usage = {"inputTokens": 0, "outputTokens": 0}
-    final: dict | None = None
+    final: dict[str, Any] | None = None
     nudged = False
     for _ in range(MAX_ROUNDS):
         resp = client.converse(
@@ -164,7 +165,7 @@ def run(kind: str, ctx: AgentContext, history: list[dict], client: Any, model_id
     return out
 
 
-def assemble(kind: str, ctx: AgentContext, final: dict) -> dict:
+def assemble(kind: str, ctx: AgentContext, final: dict[str, Any]) -> dict[str, Any]:
     sources: list[str] = []
     for call in ctx.calls:
         if call.status in {"ok", "denied"}:

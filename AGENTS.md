@@ -47,6 +47,7 @@ the Droid stages in `.factory/droids/` (triage, fix, verify, red-team).
 
 ## Commands
 
+    make typecheck     mypy --strict on app, security and scripts (pyproject.toml)
     make test          app and security unit tests
     make scan          incumbent gate (Semgrep, Trivy) and the full signal scan
     make queue         signals → ranked queue (.security/queue/report.md)

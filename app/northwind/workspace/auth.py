@@ -8,19 +8,20 @@ import secrets
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 LOCK_AFTER = 5
 LOCK_SECONDS = 15 * 60
 COOKIE = "nw_session"
 # A real hash of a random password, used so unknown usernames take as long as known ones.
-_DUMMY = None
+_DUMMY: str | None = None
 
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32)
-    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    b64: Callable[[bytes], str] = lambda b: base64.b64encode(b).decode()  # noqa: E731
     return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${b64(salt)}${b64(digest)}"
 
 
@@ -65,7 +66,7 @@ class RateLimiter:
 
     def __init__(self, limit: int = 20, window: float = 600):
         self.limit, self.window = limit, window
-        self.hits: dict[str, deque] = defaultdict(deque)
+        self.hits: dict[str, deque[float]] = defaultdict(deque)
         self.lock = threading.Lock()
 
     def allow(self, key: str) -> bool:

@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from . import report
 
@@ -32,22 +33,24 @@ LABELS = {
 }
 TIER_LABEL = {"fix now": "security:fix-now", "fix soon": "security:fix-soon", "backlog": "security:backlog"}
 MARKER = re.compile(r"<!-- northwind-security:(.+?) -->")
+# (action, issue number or None, key, title, body, labels, comment)
+Action = tuple[str, int | None, str, str, str, list[str], str]
 
 
 def gh(*args: str, input_text: str | None = None) -> str:
     return subprocess.run(["gh", *args], capture_output=True, text=True, check=True, input=input_text).stdout
 
 
-def plan(queue: dict, existing: list[dict]) -> list[tuple]:
+def plan(queue: dict[str, Any], existing: list[dict[str, Any]]) -> list[Action]:
     """[(action, issue number or None, key, title, body, labels, comment)]."""
     causes = {c["key"]: c for c in queue["causes"]}
     rows = {r["key"]: r for r in queue["order"]}
-    by_key = {}
+    by_key: dict[str, dict[str, Any]] = {}
     for issue in existing:
         m = MARKER.search(issue.get("body") or "")
         if m:
             by_key.setdefault(m.group(1), issue)
-    actions = []
+    actions: list[Action] = []
     for key, row in rows.items():
         cause = causes[key]
         tier = cause["score"]["tier"]
@@ -55,12 +58,12 @@ def plan(queue: dict, existing: list[dict]) -> list[tuple]:
         body = report.cause_markdown(cause, row) + f"\n_Updated by the security queue at {queue['generated']} " \
                f"for {report.subject(queue)}. Label `security:fix` to have Droid open a verified fix PR._\n"
         labels = ["security", TIER_LABEL[tier]]
-        issue = by_key.get(key)
-        if issue is None:
+        current = by_key.get(key)
+        if current is None:
             actions.append(("create", None, key, title, body, labels, ""))
-        elif issue["title"] != title or (issue.get("body") or "").split("\n_Updated")[0] != body.split("\n_Updated")[0] \
-                or TIER_LABEL[tier] not in {l["name"] for l in issue.get("labels", [])}:
-            actions.append(("update", issue["number"], key, title, body, labels, ""))
+        elif current["title"] != title or (current.get("body") or "").split("\n_Updated")[0] != body.split("\n_Updated")[0] \
+                or TIER_LABEL[tier] not in {l["name"] for l in current.get("labels", [])}:
+            actions.append(("update", current["number"], key, title, body, labels, ""))
     for key, issue in by_key.items():
         if key in rows:
             continue
@@ -73,7 +76,7 @@ def plan(queue: dict, existing: list[dict]) -> list[tuple]:
     return actions
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--queue", type=Path, default=ROOT / ".security" / "queue" / "queue.json")
     parser.add_argument("--dry-run", action="store_true")

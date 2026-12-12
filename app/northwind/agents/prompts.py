@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from typing import Any
 
 COMMON = """You work inside NorthWind Bank's internal agent workspace in Canada. NorthWind Bank is fictional and every
 record is synthetic. You are read-only: you cannot move money, cancel, change, or issue anything. Staff approve any
@@ -51,21 +52,21 @@ interpretation (for example, which branches account for most of a total, or whet
 with the 30-day average)."""
 
 
-def system_prompt(kind: str, case: dict, business_date: date) -> str:
+def system_prompt(kind: str, case: dict[str, Any], business_date: date) -> str:
     head = COMMON.format(business_date=business_date.isoformat())
     if kind == "support":
         customer = case.get("customer") or {}
-        view = {"customer": {k: customer.get(k) for k in ("customer_id", "name", "since", "language", "transit", "account")}}
+        view: dict[str, Any] = {"customer": {k: customer.get(k) for k in ("customer_id", "name", "since", "language", "transit", "account")}}
         lang = "French" if customer.get("language") == "fr" else "English"
         return head + "\n\n" + SUPPORT.format(case=json.dumps(view, ensure_ascii=False), customer_language=lang)
     view = {k: case.get(k) for k in ("title", "scope") if case.get(k)}
     return head + "\n\n" + REPORTING.format(case=json.dumps(view, ensure_ascii=False))
 
 
-def submit_schema(kind: str) -> dict:
+def submit_schema(kind: str) -> dict[str, Any]:
     from ..actions import ACTION_CODES
 
-    props: dict = {"answer_en": {"type": "string"}, "answer_fr": {"type": "string"}}
+    props: dict[str, Any] = {"answer_en": {"type": "string"}, "answer_fr": {"type": "string"}}
     required = ["answer_en", "answer_fr"]
     if kind == "support":
         props.update({

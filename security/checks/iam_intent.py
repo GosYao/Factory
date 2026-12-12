@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 TREE = ROOT / "infra" / "terraform"
@@ -32,7 +33,7 @@ def terraform() -> str | None:
     return None
 
 
-def run(timeout: int = 600) -> dict:
+def run(timeout: int = 600) -> dict[str, Any]:
     exe = terraform()
     label = "Droid IAM intent test (least_privilege.tftest.hcl, mock providers)"
     if not exe:
@@ -76,7 +77,7 @@ def run(timeout: int = 600) -> dict:
             "detail": f"{passed} runs passed, {len(failed)} failed", "signals": signals}
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)

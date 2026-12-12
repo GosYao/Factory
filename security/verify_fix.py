@@ -37,7 +37,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any, NamedTuple, TypedDict
 
 from . import scanners
 
@@ -47,7 +49,32 @@ MAX_BLOCKS = 3
 STATE_FILE = "verify-fix-state.json"
 TESTS = "app/tests/"
 
-Gate = collections.namedtuple("Gate", "name status detail")
+
+class Gate(NamedTuple):
+    name: str
+    status: str
+    detail: str
+
+
+class UnitResult(TypedDict):
+    ok: bool
+    ran: int
+    first: str
+    summary: str
+    problems: list[tuple[str, str, str]]  # (FAIL or ERROR, test id, reason)
+
+
+class HookState(TypedDict):
+    branch: str
+    base: str
+    fingerprint: str
+    state_path: Path
+    target: str
+
+
+Dependencies = tuple[bool, str]
+Verifier = Callable[[Path, str, str], list[Gate]]
+
 PASS, FAIL, SKIP, ERROR = "PASS", "FAIL", "SKIP", "ERROR"
 
 SUPPRESSION = re.compile(r"nosemgrep|\bnosem\b|trivy:ignore|#\s*noqa:\s*S\d|#\s*nosec\b")
@@ -61,18 +88,18 @@ PIN = re.compile(r"^\s*([A-Za-z0-9_.\-]+)\s*==\s*([^\s;#]+)")
 PROBLEM = re.compile(r"^(FAIL|ERROR): (\S+)[^\n]*\n(?:[^\n]*\n)?-{20,}\n(.*?)(?=^[=-]{20,}$)", re.M | re.S)
 
 
-def git(root, *args):
+def git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=str(root), check=True, capture_output=True, text=True).stdout
 
 
-def default_base(root):
+def default_base(root: Path) -> str:
     try:
         return git(root, "merge-base", "HEAD", "@{upstream}").strip()
     except subprocess.CalledProcessError:
         return git(root, "rev-parse", "HEAD").strip()
 
 
-def changed_files(root, base):
+def changed_files(root: Path, base: str) -> dict[str, str]:
     """Paths that differ between base and the working tree: {path: "A", "M" or "D"}."""
     fields = git(root, "diff", "--name-status", "--no-renames", "-z", base).split("\0")
     changes = {path: status[0] for status, path in zip(fields[0::2], fields[1::2])}
@@ -81,24 +108,25 @@ def changed_files(root, base):
     return changes
 
 
-def base_text(root, base, path):
+def base_text(root: Path, base: str, path: str) -> str | None:
     done = subprocess.run(["git", "show", f"{base}:{path}"], cwd=str(root), capture_output=True)
     return done.stdout.decode(errors="replace") if done.returncode == 0 else None
 
 
-def tree_text(root, path):
+def tree_text(root: Path, path: str) -> str | None:
     try:
         return (Path(root) / path).read_text(errors="replace")
     except OSError:
         return None
 
 
-def marker_lines(text):
+def marker_lines(text: str) -> collections.Counter[str]:
     return collections.Counter(line.strip() for line in text.splitlines() if SUPPRESSION.search(line))
 
 
-def suppression_problems(changes, before, after):
-    problems = []
+def suppression_problems(changes: dict[str, str], before: Callable[[str], str | None],
+                         after: Callable[[str], str | None]) -> list[str]:
+    problems: list[str] = []
     for path in sorted(changes):
         if path in IGNORE_FILES or path.endswith(".tftest.hcl") or path.startswith(JUDGES):
             problems.append(f"{path} changed: a fix may not change the checks that judge it")
@@ -108,9 +136,10 @@ def suppression_problems(changes, before, after):
             added = marker_lines(new) - marker_lines(old)
             for number, line in enumerate(new.splitlines(), 1):
                 line = line.strip()
-                if added[line] > 0:
+                # A line counted in added matched SUPPRESSION, so the search finds it.
+                if added[line] > 0 and (found := SUPPRESSION.search(line)):
                     added[line] -= 1
-                    marker = line[SUPPRESSION.search(line).start():][:90]
+                    marker = line[found.start():][:90]
                     problems.append(f'{path}:{number} adds a suppression ("{marker}")')
         if path.startswith(TESTS) and path.endswith(".py") and changes[path] != "A":
             if changes[path] == "D":
@@ -124,7 +153,7 @@ def suppression_problems(changes, before, after):
     return problems
 
 
-def gate_no_new_suppression(root, base, changes):
+def gate_no_new_suppression(root: Path, base: str, changes: dict[str, str]) -> Gate:
     problems = suppression_problems(changes, lambda p: base_text(root, base, p), lambda p: tree_text(root, p))
     if not problems:
         return Gate("no-new-suppression", PASS, "no new suppression; checks and tests are intact")
@@ -132,12 +161,12 @@ def gate_no_new_suppression(root, base, changes):
     return Gate("no-new-suppression", FAIL, "; ".join(problems[:6]) + more)
 
 
-def test_python(root):
+def test_python(root: Path) -> str:
     candidate = Path(root) / ".venv" / "bin" / "python"
     return str(candidate) if candidate.exists() else sys.executable
 
 
-def failure_reason(traceback):
+def failure_reason(traceback: str) -> str:
     lines = traceback.rstrip().splitlines()
     frames = [i for i, line in enumerate(lines) if line.startswith("  File ")]
     after = lines[frames[-1] + 1:] if frames else lines
@@ -145,7 +174,7 @@ def failure_reason(traceback):
     return (reason or (lines[-1] if lines else "")).strip()[:200]
 
 
-def run_unittest(python, tree, pattern=None, timeout=300):
+def run_unittest(python: str, tree: Path, pattern: str | None = None, timeout: int = 300) -> UnitResult:
     """The app suite (or one file of it) in tree/app."""
     command = [python, "-W", "ignore", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
     if pattern:
@@ -165,17 +194,18 @@ def run_unittest(python, tree, pattern=None, timeout=300):
             "problems": [(kind, name, failure_reason(body)) for kind, name, body in PROBLEM.findall(output)]}
 
 
-def assertion_failures(result):
+def assertion_failures(result: UnitResult) -> list[tuple[str, str, str]]:
     """Tests that ran and failed an assertion. An ERROR (import failure, crash) proves nothing."""
     return [p for p in result["problems"] if p[0] == "FAIL"]
 
 
-def changed_tests(changes):
+def changed_tests(changes: dict[str, str]) -> list[str]:
     return sorted(p for p, s in changes.items() if s in "AM" and fnmatch.fnmatch(p, TESTS + "test_*.py"))
 
 
-def before_and_after(root, base, candidates, python):
-    results = []
+def before_and_after(root: Path, base: str, candidates: list[str],
+                     python: str) -> list[tuple[str, UnitResult, UnitResult | None]]:
+    results: list[tuple[str, UnitResult, UnitResult | None]] = []
     with scanners.scratch_dir(root) as scratch:
         before = scanners.export_tree(root, scratch / "base", base)
         for path in candidates:
@@ -188,8 +218,9 @@ def before_and_after(root, base, candidates, python):
     return results
 
 
-def regression_proof(results):
-    proven, unproven = [], []
+def regression_proof(results: Iterable[tuple[str, UnitResult, UnitResult | None]]) -> tuple[bool, str]:
+    proven: list[str] = []
+    unproven: list[str] = []
     for path, now, old in results:
         if old is None:
             return False, f"{path} does not pass on this tree: {now['first'] or now['summary']}"
@@ -205,7 +236,8 @@ def regression_proof(results):
     return False, "; ".join(unproven) + ", so it does not prove the fix"
 
 
-def gate_regression_test(root, base, changes, python, dependencies=(True, "")):
+def gate_regression_test(root: Path, base: str, changes: dict[str, str], python: str,
+                         dependencies: Dependencies = (True, "")) -> Gate:
     candidates = changed_tests(changes)
     if not candidates:
         if changes and all(p in ("app/requirements.txt", "scripts/build_image.sh") for p in changes):
@@ -217,29 +249,30 @@ def gate_regression_test(root, base, changes, python, dependencies=(True, "")):
     return Gate("regression-test", PASS if proven else FAIL, detail)
 
 
-def pins(root):
+def pins(root: Path) -> dict[str, str]:
     try:
         lines = (Path(root) / "app" / "requirements.txt").read_text().splitlines()
     except OSError:
         return {}
-    return dict(m.groups() for m in map(PIN.match, lines) if m)
+    return {m.group(1): m.group(2) for m in map(PIN.match, lines) if m}
 
 
-def installed_versions(python, names):
+def installed_versions(python: str, names: list[str]) -> dict[str, str | None]:
     code = ("import importlib.metadata as m, json, sys\nout = {}\nfor n in sys.argv[1:]:\n"
             "    try:\n        out[n] = m.version(n)\n    except m.PackageNotFoundError:\n        out[n] = None\n"
             "print(json.dumps(out))\n")
     done = subprocess.run([python, "-c", code, *names], capture_output=True, text=True)
-    return json.loads(done.stdout) if done.returncode == 0 else dict.fromkeys(names)
+    found: dict[str, str | None] = json.loads(done.stdout) if done.returncode == 0 else dict.fromkeys(names)
+    return found
 
 
-def sync_dependencies(root, python):
+def sync_dependencies(root: Path, python: str) -> Dependencies:
     """Make the test interpreter match app/requirements.txt. Only the project's .venv is changed."""
     wanted = pins(root)
     if not wanted:
         return True, ""
 
-    def mismatches():
+    def mismatches() -> list[str]:
         have = installed_versions(python, sorted(wanted))
         return [f"{n} {have[n] or 'nothing'} is installed, {pin} is pinned"
                 for n, pin in sorted(wanted.items()) if have[n] != pin]
@@ -254,7 +287,7 @@ def sync_dependencies(root, python):
     return True, f"{len(wanted)} pinned dependencies"
 
 
-def gate_tests(root, python, dependencies=(True, "")):
+def gate_tests(root: Path, python: str, dependencies: Dependencies = (True, "")) -> Gate:
     ok, described = dependencies
     if not ok:
         return Gate("tests", FAIL, described)
@@ -265,7 +298,7 @@ def gate_tests(root, python, dependencies=(True, "")):
     return Gate("tests", FAIL, (result["first"] or result["summary"]) + suffix)
 
 
-def gate_policy_test(root, changes, python):
+def gate_policy_test(root: Path, changes: dict[str, str], python: str) -> Gate:
     if not any(p.startswith("infra/") for p in changes):
         return Gate("policy-test", SKIP, "infra/ unchanged")
     with tempfile.TemporaryDirectory() as tmp:
@@ -283,7 +316,7 @@ def gate_policy_test(root, changes, python):
     return Gate("policy-test", FAIL, "; ".join(s["title"] for s in doc.get("signals", []))[:400])
 
 
-def boundary_rows(python, tree):
+def boundary_rows(python: str, tree: Path) -> dict[str, dict[str, Any]]:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "boundary.json"
         subprocess.run([python, "-m", "security.checks.agent_boundary", "--out", str(out)], cwd=str(tree),
@@ -291,7 +324,7 @@ def boundary_rows(python, tree):
         return {r["id"]: r for r in json.loads(out.read_text())["rows"]}
 
 
-def gate_agent_boundary(root, base, python, target=""):
+def gate_agent_boundary(root: Path, base: str, python: str, target: str = "") -> Gate:
     want = target.split("/", 1)[1] if target.startswith("agent-boundary/") else ""
     try:
         now = boundary_rows(python, root)
@@ -324,7 +357,7 @@ def gate_agent_boundary(root, base, python, target=""):
     return Gate("agent-boundary", PASS, detail)
 
 
-def gate_scanners(root):
+def gate_scanners(root: Path) -> list[Gate]:
     results = scanners.scan(root, ["semgrep", "trivy"], profile="gate")
     gates = []
     for r in results:
@@ -337,7 +370,7 @@ def gate_scanners(root):
     return gates
 
 
-def verify(root, base, target=""):
+def verify(root: Path, base: str, target: str = "") -> list[Gate]:
     root = Path(root)
     changes = changed_files(root, base)
     python = test_python(root)
@@ -354,24 +387,24 @@ def verify(root, base, target=""):
         return gates + scans.result()
 
 
-def verified(gates):
+def verified(gates: list[Gate]) -> bool:
     return all(g.status in (PASS, SKIP) for g in gates)
 
 
-def verdict(gates):
+def verdict(gates: list[Gate]) -> str:
     failed = [g.name for g in gates if g.status not in (PASS, SKIP)]
     if not failed:
         return "VERIFIED: every gate passed."
     return f"NOT VERIFIED: {len(failed)} of {len(gates)} gates did not pass ({', '.join(failed)})."
 
 
-def render_text(gates, heading):
+def render_text(gates: list[Gate], heading: str) -> str:
     width = max(len(g.name) for g in gates)
     lines = [heading] + [f"  {g.status:<5} {g.name:<{width}}  {g.detail}" for g in gates]
     return "\n".join(lines + [verdict(gates)])
 
 
-def render_markdown(gates, base, head, target=""):
+def render_markdown(gates: list[Gate], base: str, head: str, target: str = "") -> str:
     lines = ["### Fix evidence", "",
              f"Computed by `security/verify_fix.py` from base `{base}` to `{head}`"
              + (f" for `{target}`" if target else "") + ". This section is not model output.", "",
@@ -380,7 +413,7 @@ def render_markdown(gates, base, head, target=""):
     return "\n".join(lines) + "\n"
 
 
-def red_green(root, base):
+def red_green(root: Path, base: str) -> tuple[str, bool]:
     candidates = changed_tests(changed_files(root, base))
     if not candidates:
         return f"red-green: no test file under {TESTS} was added or changed", False
@@ -390,7 +423,7 @@ def red_green(root, base):
         return "red-green: could not run: " + described, False
     short = git(root, "rev-parse", "--short", base).strip()
 
-    def row(where, result):
+    def row(where: str, result: UnitResult) -> list[str]:
         word = "GREEN" if result["ok"] else ("RED" if assertion_failures(result) else "ERROR")
         count = f"{result['ran']} tests pass" if result["ok"] else (
             f"{len(result['problems'])} of {result['ran']} did not pass" if result["problems"] else result["summary"])
@@ -400,7 +433,8 @@ def red_green(root, base):
         return lines
 
     results = before_and_after(root, base, candidates, python)
-    proven, lines = regression_proof(results)[0], []
+    proven = regression_proof(results)[0]
+    lines: list[str] = []
     for path, now, old in results:
         lines += ["red-green: " + path, ""]
         if old is not None:
@@ -411,7 +445,7 @@ def red_green(root, base):
     return "\n".join(lines), proven
 
 
-def worktree_fingerprint(root):
+def worktree_fingerprint(root: Path) -> str:
     digest = hashlib.sha256(git(root, "rev-parse", "HEAD").encode())
     digest.update(subprocess.run(["git", "diff", "HEAD", "--binary"], cwd=str(root), check=True,
                                  capture_output=True).stdout)
@@ -422,7 +456,7 @@ def worktree_fingerprint(root):
     return digest.hexdigest()
 
 
-def hook_state(root):
+def hook_state(root: Path) -> HookState | None:
     """What the Stop hook acts on, or None: only a fix/ branch that differs from its base."""
     try:
         branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
@@ -438,7 +472,8 @@ def hook_state(root):
             "state_path": Path(git_dir) / STATE_FILE, "target": os.environ.get("NW_FIX_TARGET", "")}
 
 
-def decide(root, state, payload, verifier=verify):
+def decide(root: Path, state: HookState, payload: dict[str, Any],
+           verifier: Verifier = verify) -> dict[str, str] | None:
     try:
         saved = json.loads(state["state_path"].read_text())
     except (OSError, ValueError):
@@ -459,7 +494,7 @@ def decide(root, state, payload, verifier=verify):
             "did not pass, then finish. Do not add a suppression, do not change the checks, and do not weaken a test."}
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--base", help="commit to compare the working tree with (default: upstream merge-base, else HEAD)")

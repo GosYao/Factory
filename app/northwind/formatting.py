@@ -34,7 +34,7 @@ def money(cents: int, lang: str) -> str:
     return f"{sign}${_group(whole, ',')}.{part:02d} CAD"
 
 
-def bilingual_money(cents: int) -> dict:
+def bilingual_money(cents: int) -> dict[str, str]:
     return {"en": money(cents, "en"), "fr": money(cents, "fr")}
 
 
@@ -45,7 +45,7 @@ def day(d: date, lang: str) -> str:
     return f"{MONTHS_EN[d.month - 1]} {d.day}, {d.year}"
 
 
-def bilingual_day(d: date) -> dict:
+def bilingual_day(d: date) -> dict[str, str]:
     return {"en": day(d, "en"), "fr": day(d, "fr")}
 
 
@@ -83,7 +83,7 @@ def moment(value: str | datetime, lang: str) -> str:
     return f"{day(dt.date(), lang)}, {clock(dt, lang)} {zone}"
 
 
-def bilingual_moment(value: str | datetime) -> dict:
+def bilingual_moment(value: str | datetime) -> dict[str, str]:
     return {"en": moment(value, "en"), "fr": moment(value, "fr")}
 
 
