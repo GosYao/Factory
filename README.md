@@ -67,6 +67,11 @@ cd app && AWS_PROFILE=demo-admin ../.venv/bin/python -m northwind.dev
 
 Unit tests: `cd app && ../.venv/bin/python -m unittest discover -s tests -t .`
 
+Git hooks: `pip install pre-commit && pre-commit install` once per clone. Each
+commit then runs the checks in `.pre-commit-config.yaml` (Python syntax and
+undefined names via ruff, YAML/JSON validity, merge markers, private keys,
+large files, whitespace), and each push runs `make test`.
+
 ## The design mockup
 
 `index.html` is the original clickable mockup. Open it in a browser; it is one

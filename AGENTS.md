@@ -52,3 +52,6 @@ the Droid stages in `.factory/droids/` (triage, fix, verify, red-team).
     make queue         signals → ranked queue (.security/queue/report.md)
     make verify-fix    the fix gates for the working tree
     make red-green     the regression test on the base, then on this tree
+
+Install the git hooks once per clone with `pre-commit install`: commits run
+the checks in `.pre-commit-config.yaml`, pushes run `make test`.
